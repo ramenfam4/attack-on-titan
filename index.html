@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>GOATED Snake</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="stats">
+      <div>Runde <b id="round">1</b></div>
+      <div>Übrig <b id="left">18</b></div>
+      <div>Größe <b id="score">0</b></div>
+      <div>Gegessen <b id="eaten">0</b></div>
+      <div>Kills <b id="kills">0</b></div>
+    </div>
+
+    <div id="goat">
+      <div id="goatLabel"></div>
+      <div id="goatBar"><div id="goatFill"></div></div>
+      <div id="farmer"></div>
+    </div>
+
+    <div id="board">
+      <h2>Rangliste</h2>
+      <ol id="boardList"></ol>
+    </div>
+
+    <canvas id="minimap" width="140" height="140"></canvas>
+    <div id="ability">
+      <div id="slots" class="hidden"></div>
+      <span id="abilityIcon"></span>
+      <div>
+        <div id="abilityName"></div>
+        <div id="abilityBar"><div id="abilityFill"></div></div>
+      </div>
+    </div>
+    <button id="abilityBtn" type="button" aria-label="Fähigkeit einsetzen"></button>
+    <button id="boostBtn" type="button">BOOST</button>
+  </div>
+
+  <div id="banner" class="banner">🐐 GOATED!</div>
+  <div id="roundBanner" class="banner"></div>
+  <div id="farmerBanner" class="banner">👨‍🌾 Der Bauer kommt!</div>
+
+  <div id="menu" class="overlay">
+    <div class="panel lobby">
+      <h1><span>GOATED</span> Snake</h1>
+      <p id="result" class="hidden"></p>
+      <input id="name" maxlength="14" placeholder="Dein Name" autocomplete="off" aria-label="Dein Name">
+      <h2>Event wählen</h2>
+      <div id="events" role="group" aria-label="Event wählen"></div>
+      <button id="play" type="button">Spielen</button>
+      <details>
+        <summary>Anleitung und Fähigkeiten</summary>
+        <ul id="elements">
+          <li style="--el:#ff4545">🔥 <b>Rot</b> Feuerball</li>
+          <li style="--el:#fff04a">⚡ <b>Gelb</b> Blitztempo</li>
+          <li style="--el:#3f8cff">💨 <b>Blau</b> Windstoß</li>
+          <li style="--el:#a06a3c">🪨 <b>Braun</b> Erdregen</li>
+          <li style="--el:#98a2ae">🛡️ <b>Grau</b> Eisenschild</li>
+          <li style="--el:#f2f5fb">👻 <b>Weiß</b> Unsichtbar</li>
+          <li style="--el:#ff69b8">👄 <b>Pink</b> Supermaul</li>
+          <li style="--el:#000">🕳️ <b>Schwarz</b> Erdtunnel</li>
+          <li style="--el:#8f3dff">🌀 <b>Lila</b> Teleport</li>
+        </ul>
+        <ul class="help">
+          <li><b>Maus / Finger</b> oder <b>A D / ← →</b>: lenken</li>
+          <li><b>Linksklick</b>: Fähigkeit deiner Farbe (die Farbe ist beim Start zufällig)</li>
+          <li><b>Mausrad</b> (am Handy: Symbol antippen): zwischen deinen Fähigkeiten wechseln</li>
+          <li><b>Rechtsklick / Leertaste</b>: Boost (kostet Größe)</li>
+          <li><b>P</b>: Pause und zurück zur Lobby, <b>M</b>: Ton an/aus</li>
+          <li>💪 Je größer du bist, desto stärker ist deine Fähigkeit (bis ×3).</li>
+          <li>🏆 Niemand kommt zurück. Der letzte Wurm erreicht die nächste Runde. In „Klassisch“ behältst du dabei Größe und Fähigkeiten, im „Showdown“ beginnst du neu.</li>
+          <li>📈 Die Gegner und der Bauer werden mit jeder Runde stärker.</li>
+          <li>🎯 Treffer am <b>Kopf</b> töten, Treffer am <b>Körper</b> trennen den hinteren Teil ab.</li>
+          <li>🐐 Alle 30 Sekunden bist du 8 Sekunden <b>GOATED</b> und frisst jeden. Gegner mit roter Aura fressen dich, mit grüner Aura gewinnst du.</li>
+          <li>👨‍🌾 Nur in „Klassisch“: Nach 1 Minute kommt der Bauer, danach alle 2 Minuten. Besiege ihn mit Fähigkeiten: 10 Sekunden GOATED, viel Futter und eine <b>zusätzliche zufällige Fähigkeit</b>!</li>
+        </ul>
+      </details>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="panel">
+      <h1>Pause</h1>
+      <button id="resume" type="button">Weiter</button>
+      <button id="leave" type="button">Zur Lobby</button>
+    </div>
+  </div>
+
+  <script src="effects.js"></script>
+  <script src="farmer3d.js"></script>
+  <script src="blackworm.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

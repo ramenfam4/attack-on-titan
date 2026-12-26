@@ -1,0 +1,147 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: #0d1220;
+  color: #eef2ff;
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.hidden { display: none !important; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+
+#stats { position: absolute; left: 16px; bottom: 16px; font-size: 16px; line-height: 1.5; text-shadow: 0 1px 3px #000; }
+#stats b { font-size: 20px; }
+
+#goat { position: absolute; top: 16px; left: 50%; width: min(320px, 44vw); transform: translateX(-50%); text-align: center; }
+#goatLabel { margin-bottom: 6px; font-weight: bold; text-shadow: 0 1px 3px #000; }
+#goatBar { height: 12px; border-radius: 6px; background: #0009; overflow: hidden; }
+#goatFill { height: 100%; width: 100%; background: #5b8cff; transform-origin: left; }
+#goat.active #goatLabel { color: #ffd84a; font-size: 22px; }
+#goat.active #goatFill { background: linear-gradient(90deg, #ff9d00, #ffe96b); }
+
+#farmer { margin-top: 8px; font-size: 14px; font-weight: bold; text-shadow: 0 1px 3px #000; }
+#farmer.active { color: #ff6b75; font-size: 17px; }
+
+#board { position: absolute; top: 12px; right: 12px; width: 190px; padding: 10px 12px; border-radius: 10px; background: #0007; font-size: 13px; }
+#board h2 { margin-bottom: 6px; font-size: 14px; }
+#board ol { list-style: none; }
+#board li { display: flex; gap: 6px; line-height: 1.55; }
+#board li span:nth-child(2) { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#board li.me { color: #ffd84a; font-weight: bold; }
+
+#minimap { position: absolute; right: 16px; bottom: 16px; width: 140px; height: 140px; }
+
+#ability {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; width: 250px; padding: 8px 14px;
+  border: 2px solid #fff3; border-radius: 12px; background: #000a;
+}
+#ability.ready { border-color: var(--el); box-shadow: 0 0 16px var(--el); }
+#ability.ending { border-color: #ff3048; background: #5a0c18dd; box-shadow: 0 0 22px #ff3048; animation: ending .3s infinite alternate; }
+@keyframes ending { to { background: #a01328dd; box-shadow: 0 0 34px #ff3048; } }
+#ability > div { flex: 1; }
+#abilityIcon { font-size: 30px; }
+#abilityName { margin-bottom: 5px; font-size: 14px; font-weight: bold; }
+#abilityBar { height: 8px; border-radius: 4px; background: #fff2; overflow: hidden; }
+#abilityFill { height: 100%; background: var(--el); transform-origin: left; }
+
+/* Kacheln der gesammelten Fähigkeiten, der dunkle Teil ist die restliche Abklingzeit */
+#slots { position: absolute; left: 50%; bottom: calc(100% + 10px); display: flex; gap: 6px; width: max-content; transform: translateX(-50%); }
+.slot {
+  display: grid; place-items: center; width: 42px; height: 42px; border: 2px solid #fff3; border-radius: 10px; font-size: 21px; opacity: .75;
+  background: linear-gradient(to top, #000d calc(var(--cool) * 100%), #1b2440dd 0);
+}
+.slot.chosen { border-color: var(--el); opacity: 1; box-shadow: 0 0 12px var(--el); transform: scale(1.12); }
+@media (pointer: coarse) { .slot { pointer-events: auto; touch-action: none; } }
+
+#abilityBtn {
+  display: none;
+  position: absolute; right: 24px; bottom: 176px;
+  width: 92px; height: 92px; border: 3px solid #fff8; border-radius: 50%;
+  background: #0009; font-size: 40px;
+  pointer-events: auto; touch-action: none;
+}
+#boostBtn {  display: none;
+  position: absolute; left: 20px; bottom: 176px;
+  width: 92px; height: 92px; border: 3px solid #fff8; border-radius: 50%;
+  background: #5b8cff88; color: #fff; font: bold 15px inherit; font-weight: bold;
+  pointer-events: auto; touch-action: none;
+}
+@media (pointer: coarse) { #boostBtn, #abilityBtn { display: block; } }
+
+@media (max-width: 600px) {
+  #board { width: 130px; font-size: 11px; padding: 8px; }
+  #board li:nth-child(n+6):not(.me) { display: none; }
+  #goat { left: 16px; transform: none; text-align: left; }
+  #minimap { width: 96px; height: 96px; }
+  #ability { bottom: 124px; width: 200px; }
+  #slots { flex-wrap: wrap; justify-content: center; gap: 4px; width: 132px; }
+  .slot { width: 30px; height: 30px; font-size: 16px; }
+  #abilityBtn, #boostBtn { bottom: 190px; }
+}
+
+.banner {
+  position: fixed; top: 24%; left: 0; right: 0;
+  text-align: center; font-size: clamp(44px, 10vw, 110px); font-weight: 900; font-style: italic;
+  color: #ffd84a; text-shadow: 0 5px 0 #8a4b00, 0 0 40px #ffae00;
+  opacity: 0; pointer-events: none;
+}
+#roundBanner { top: 26%; white-space: pre-line; font-size: clamp(30px, 6vw, 72px); color: #fff; text-shadow: 0 4px 0 #1b2c66, 0 0 30px #5b8cff; }
+#roundBanner.show { animation-duration: 2.6s; }
+#farmerBanner { top: 40%; white-space: pre-line; font-size: clamp(26px, 5vw, 58px); color: #ff5a64; text-shadow: 0 4px 0 #5a0c14, 0 0 30px #ff2030; }
+#farmerBanner.show { animation-duration: 2.6s; }
+.banner.show { animation: pop 1.5s ease-out; }
+@keyframes pop {
+  0% { opacity: 0; transform: scale(.3); }
+  18% { opacity: 1; transform: scale(1.1); }
+  28%, 70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.2); }
+}
+
+/* ---------- Menüs ---------- */
+.overlay { position: fixed; inset: 0; display: flex; padding: 16px; background: #080c18a8; overflow: auto; }
+.panel { margin: auto; width: min(420px, 100%); padding: 28px; border-radius: 18px; background: #182038; text-align: center; box-shadow: 0 20px 60px #000a; }
+.panel h1 { margin-bottom: 18px; font-size: 36px; }
+.panel h1 span { color: #ffd84a; }
+#result { margin-bottom: 16px; line-height: 1.5; white-space: pre-line; }
+
+.panel input { width: 100%; padding: 12px; border: 2px solid #3a4770; border-radius: 10px; background: #0f1527; color: #fff; font: inherit; font-size: 17px; text-align: center; }
+#elements { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; list-style: none; font-size: 14px; text-align: left; }
+#elements li { padding: 7px 10px; border-left: 5px solid var(--el); border-radius: 6px; background: #0f1527; }
+#elements li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+#play, #resume { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: #35c46a; color: #06230f; font: inherit; font-size: 20px; font-weight: bold; cursor: pointer; }
+#play:hover, #resume:hover { background: #4bdc81; }
+button:focus-visible, input:focus-visible { outline: 3px solid #ffd84a; outline-offset: 2px; }
+
+.help { margin-top: 18px; list-style: none; text-align: left; font-size: 14px; line-height: 1.45; color: #bdc7e6; }
+.help li { margin-top: 6px; }
+/* ---------- Lobby ---------- */
+.lobby { width: min(600px, 100%); }
+.lobby h2 { margin: 18px 0 10px; font-size: 17px; color: #bdc7e6; }
+#events { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.event {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 14px;
+  border: 3px solid #3a4770; border-radius: 14px; background: #0f1527; color: #eef2ff;
+  font: inherit; cursor: pointer; transition: transform .12s, border-color .12s;
+}
+.event:hover { transform: translateY(-2px); border-color: #5b8cff; }
+.event[aria-pressed="true"] { border-color: #ffd84a; background: #26264a; box-shadow: 0 0 20px #ffd84a40; }
+.event .icon { font-size: 40px; line-height: 1; }
+.event .title { font-size: 21px; font-weight: bold; }
+.event .text { flex: 1; font-size: 14px; line-height: 1.4; color: #bdc7e6; }
+.event .facts { font-size: 14px; line-height: 1.6; text-align: left; white-space: pre-line; }
+.event .record { font-size: 13px; color: #ffd84a; }
+
+details { margin-top: 16px; text-align: left; }
+summary { padding: 6px; border-radius: 6px; text-align: center; color: #bdc7e6; cursor: pointer; }
+summary:focus-visible { outline: 3px solid #ffd84a; }
+#leave { width: 100%; margin-top: 10px; padding: 12px; border: 2px solid #3a4770; border-radius: 10px; background: none; color: #eef2ff; font: inherit; font-size: 17px; cursor: pointer; }
+#leave:hover { border-color: #5b8cff; }
