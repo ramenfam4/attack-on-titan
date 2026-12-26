@@ -71,6 +71,8 @@ const CFG = {
   ghostShimmer: 230,    // erst so nah siehst du einen unsichtbaren Gegner schwach schimmern
   digTime: 5,           // so lange ist der schwarze Wurm unter der Erde
   digSpeed: 1.25,       // Tempo beim Graben
+  digMin: 0.5,          // so lange muss er mindestens unten bleiben, damit ein Doppelklick ihn nicht sofort zurückholt
+  digExit: 0.5,         // so schnell kommt er nach einem erneuten Klick heraus
   digWarn: 1.2,         // so lange vorher bebt der Boden, bevor er herausbricht
   digRadius: 230,       // Umkreis des Ausbruchs
   warpRange: 420,       // so weit springt der lila Wurm, große Würmer weiter
@@ -540,6 +542,12 @@ function digIn(s) {
   FX.burrow(h.x, h.y, s.radius);
   s.dig = CFG.digTime;
   s.tunnel = s.segs.map(p => ({ x: p.x, y: p.y })).reverse();   // der Gang reicht bis zum Schwanz zurück
+}
+
+// Vorzeitig auftauchen: Der Boden bebt nur noch kurz, dann bricht er heraus
+const canSurface = s => isBuried(s) && CFG.digTime - s.dig >= CFG.digMin && s.dig > CFG.digExit;
+function surface(s) {
+  if (canSurface(s)) s.dig = CFG.digExit;
 }
 
 // Bricht aus dem Boden: Kopf im Umkreis = tot, Körper im Umkreis = abgetrennt
@@ -2113,10 +2121,10 @@ function updateHud() {
   const ending = maulEnding(player);
   const breaking = isBuried(player) && player.dig < CFG.digWarn;
   $('ability').classList.toggle('ending', ending || breaking);
-  if (isBuried(player)) $('abilityName').textContent = `${breaking ? '⚠️ Ausbruch in' : 'Unter der Erde:'} ${player.dig.toFixed(1)} s`;
+  if (isBuried(player)) $('abilityName').textContent = `${breaking ? '⚠️ Ausbruch in' : 'Klick: raus ·'} ${player.dig.toFixed(1)} s`;
   if (ending) $('abilityName').textContent = `⚠️ Maul zu in ${player.maul.toFixed(1)} s!`;
   $('abilityFill').style.transform = `scaleX(${1 - player.cool / player.coolMax})`;
-  $('abilityBtn').style.opacity = ready ? 1 : 0.4;
+  $('abilityBtn').style.opacity = ready || canSurface(player) ? 1 : 0.4;
   $('score').textContent = Math.floor(player.mass);
   $('eaten').textContent = Math.floor(player.eaten);
   $('kills').textContent = player.kills;
@@ -2379,6 +2387,7 @@ canvas.addEventListener('wheel', e => {
 
 function playerAbility() {
   if (state !== 'play') return;
+  if (isBuried(player)) return surface(player);      // erneuter Klick beendet den Erdtunnel
   controlPlayer();                   // Zielrichtung auf den neuesten Stand bringen
   useAbility(player, player.target);
 }
