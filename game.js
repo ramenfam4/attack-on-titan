@@ -79,7 +79,7 @@ const CFG = {
   warpTime: 0.45,       // so lange verschwindet sein Körper im Eingang (nur Optik)
   warpShield: 0.8,      // kurzer Schutz beim Landen, für ihn und für alle, auf denen er landet
   healTime: 5,          // so lange wächst der grüne Wurm
-  healGrowth: 4,        // Größe pro Sekunde, große Würmer mehr
+  healGrowth: 7,        // Größe pro Sekunde, große Würmer mehr
   healRegrow: 14,       // so viele abgetrennte Körperstücke wachsen pro Sekunde nach
   maulTime: 4,          // so lange ist das Supermaul offen
   maulWarn: 1.2,        // so viele Sekunden vor dem Ende beginnt die Vorwarnung
@@ -199,7 +199,7 @@ const sfx = {
   earth: () => hiss(160, 60, 1.2, 0.5),
   iron: () => { beep(320, 300, 0.4, 0.09, 'square'); beep(860, 840, 0.5, 0.05, 'triangle', 0.03); },
   ghost: () => { beep(900, 220, 0.5, 0.06, 'sine'); beep(1350, 330, 0.5, 0.03, 'sine', 0.06); },
-  maul: () => { beep(110, 260, 0.35, 0.1, 'sawtooth'); beep(260, 90, 0.2, 0.08, 'square', 0.3); },
+  maul: () => { beep(95, 48, 0.9, 0.14, 'sawtooth'); beep(101, 44, 0.9, 0.1, 'sawtooth'); hiss(260, 900, 0.8, 0.3, 0, 'bandpass'); beep(620, 180, 0.5, 0.03, 'sawtooth', 0.1); },
   dig: () => { hiss(700, 120, 0.8, 0.4); hiss(300, 90, 1.1, 0.3, 0.3); },
   erupt: () => { hiss(1200, 50, 1.1, 0.5); beep(70, 28, 0.7, 0.25, 'sine'); },
   warp: () => { beep(240, 1500, 0.22, 0.07, 'sine'); beep(1700, 320, 0.32, 0.05, 'triangle', 0.14); hiss(900, 5200, 0.3, 0.1, 0, 'bandpass'); },
@@ -1496,7 +1496,7 @@ function drawSnake(s, view) {
   ctx.fillStyle = !goated ? '#fff' : s === player ? '#ffd84a' : edible ? '#6dffa0' : '#ff6b75';
   ctx.font = `bold ${13 + r * 0.25}px "Trebuchet MS", sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText((goated ? '🐐 ' : '') + ELEMENTS[s.element].icon + ' ' + s.name, s.head.x, s.head.y - r * 1.1 - (maulEnding(s) ? r * 2.5 : s.maul > 0 ? r * 1.7 : goated ? r * 1.3 : 0) - 10);
+  ctx.fillText((goated ? '🐐 ' : '') + ELEMENTS[s.element].icon + ' ' + s.name, s.head.x, s.head.y - r * 1.1 - (maulEnding(s) ? r * 2.5 : s.maul > 0 ? r * 2.3 : goated ? r * 1.3 : 0) - 10);
   ctx.globalAlpha = 1;
 }
 
@@ -1550,145 +1550,20 @@ function drawGhost(s, foe) {
   ctx.globalAlpha = 1;
 }
 
-// Kräftiges Maul mit Rachen, Zahnfleisch, Zunge und Speichel. Schnappt bei jedem Biss zu.
+// Öffnet und schließt das Supermaul, schnappt bei jedem Biss zu. Das Bild selbst kommt aus maul.js.
 const maulEnding = s => s.maul > 0 && s.maul < CFG.maulWarn;
-const TEETH = [0.8, 1.25, 0.9, 1.05, 0.7];
 function drawMaul(s, r, color) {
   const R = mouthSize(s), since = time - s.lastBite;
   const snap = since >= 0 && since < 0.17 ? Math.abs(since / 0.17 * 2 - 1) : 1;
-  const open = (0.72 + 0.07 * Math.sin(time * 5)) * Math.max(0.12, snap) * Math.min(1, s.maul * 1.6 + 0.15);
-  const back = -R * 0.38, tipX = Math.cos(open) * R, tipY = Math.sin(open) * R;
-  const onJaw = (q, side) => [back + (tipX - back) * q, tipY * q * side];
+  const open = (0.74 + 0.08 * Math.sin(time * 5)) * Math.max(0.08, snap) * Math.min(1, s.maul * 1.6 + 0.15);
   ctx.save();
   ctx.translate(r, 0);
   if (maulEnding(s)) ctx.translate(rand(-1, 1) * r * 0.07, rand(-1, 1) * r * 0.07);   // zittert kurz vor dem Ende
+  Maul.draw(ctx, R, color, open, maulEnding(s) ? s.maul / CFG.maulWarn : 0);
 
-  // Rachen
-  let g = ctx.createRadialGradient(back * 0.4, 0, R * 0.05, 0, 0, R);
-  g.addColorStop(0, '#0c0105');
-  g.addColorStop(0.45, '#4d0b1c');
-  g.addColorStop(1, '#a02a45');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.moveTo(back, 0);
-  ctx.arc(0, 0, R * 0.94, -open, open);
-  ctx.closePath();
-  ctx.fill();
-
-  // Zunge mit Mittelfurche und feuchtem Glanz
-  const lick = Math.sin(time * 7) * R * 0.03, tw = R * 0.24 * Math.min(1, open * 1.6);
-  g = ctx.createLinearGradient(0, -tw, 0, tw);
-  g.addColorStop(0, '#f08a98');
-  g.addColorStop(0.5, '#d4566c');
-  g.addColorStop(1, '#8f2740');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.ellipse(R * 0.3, lick, R * 0.5, tw, 0, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = '#7a1c3488';
-  ctx.lineWidth = R * 0.03;
-  ctx.beginPath();
-  ctx.moveTo(-R * 0.1, lick);
-  ctx.quadraticCurveTo(R * 0.35, lick * 2, R * 0.7, lick);
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff50';
-  ctx.beginPath();
-  ctx.ellipse(R * 0.42, lick - tw * 0.45, R * 0.16, tw * 0.16, -0.1, 0, TAU);
-  ctx.fill();
-
-  // Kopf, rund schattiert
-  ctx.beginPath();
-  ctx.moveTo(back, 0);
-  ctx.arc(0, 0, R, open, TAU - open);
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-  g = ctx.createRadialGradient(-R * 0.25, 0, R * 0.1, -R * 0.1, 0, R * 1.05);
-  g.addColorStop(0, '#ffffff66');
-  g.addColorStop(0.45, '#ffffff00');
-  g.addColorStop(1, '#30001a99');
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#30001acc';
-  ctx.stroke();
-
-  for (const side of [-1, 1]) {
-    // Zahnfleisch
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#8c2140';
-    ctx.lineWidth = R * 0.15;
-    ctx.beginPath();
-    ctx.moveTo(...onJaw(0.2, side));
-    ctx.lineTo(...onJaw(0.95, side));
-    ctx.stroke();
-    ctx.strokeStyle = '#d9607c';
-    ctx.lineWidth = R * 0.08;
-    ctx.stroke();
-
-    // Unregelmäßige, leicht gebogene Zähne
-    TEETH.forEach((size, i) => {
-      const [x1, y1] = onJaw(0.27 + i * 0.137, side), [x2, y2] = onJaw(0.39 + i * 0.137, side);
-      const len = Math.min(R * 0.27 * size, Math.abs(y1) * 0.92);
-      const px = (x1 + x2) / 2 - len * 0.12, py = (y1 + y2) / 2 - side * len;
-      const tooth = ctx.createLinearGradient(x1, y1, px, py);
-      tooth.addColorStop(0, '#b89e6a');
-      tooth.addColorStop(0.35, '#efe5c4');
-      tooth.addColorStop(1, '#fffdf4');
-      ctx.fillStyle = tooth;
-      ctx.strokeStyle = '#5a3d2577';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.quadraticCurveTo(x1 + len * 0.05, y1 - side * len * 0.6, px, py);
-      ctx.quadraticCurveTo(x2 + len * 0.1, y2 - side * len * 0.5, x2, y2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    });
-
-    // Auge mit Iris, Pupille und Lichtpunkt
-    const ex = -R * 0.12, ey = side * R * 0.66, er = R * 0.19;
-    g = ctx.createRadialGradient(ex - er * 0.2, ey - er * 0.3, er * 0.1, ex, ey, er);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.75, '#e9e2da');
-    g.addColorStop(1, '#8d7f78');
-    for (const [fill, dx, size] of [[g, 0, 1], ['#a8641c', 0.28, 0.58], ['#0c0705', 0.34, 0.32]]) {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.arc(ex + er * dx, ey, er * size, 0, TAU);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#ffffffdd';
-    ctx.beginPath();
-    ctx.arc(ex + er * 0.15, ey - er * 0.25, er * 0.14, 0, TAU);
-    ctx.fill();
-  }
-
-  // Speichelfäden, wenn das Maul weit offen ist
-  if (open > 0.5) {
-    ctx.strokeStyle = '#ffffff55';
-    ctx.lineWidth = 1.6;
-    for (const q of [0.42, 0.68]) {
-      const [x1, y1] = onJaw(q, -1), [x2, y2] = onJaw(q + 0.05, 1);
-      ctx.beginPath();
-      ctx.moveTo(x1, y1 * 0.8);
-      ctx.quadraticCurveTo((x1 + x2) / 2 - R * 0.14, lick * 3, x2, y2 * 0.8);
-      ctx.stroke();
-    }
-  }
-
-  // Vorwarnung: Kopf blinkt immer schneller rot, ein Ring läuft ab
+  // Vorwarnung: Ein Ring läuft ab, das rote Blinken macht Maul.draw
   if (maulEnding(s)) {
-    const gone = CFG.maulWarn - s.maul, left = s.maul / CFG.maulWarn;
-    if (Math.floor(gone * (6 + gone * 6)) % 2 === 0) {
-      ctx.fillStyle = '#ff0f2f99';
-      ctx.beginPath();
-      ctx.moveTo(back, 0);
-      ctx.arc(0, 0, R, open, TAU - open);
-      ctx.closePath();
-      ctx.fill();
-    }
+    const left = s.maul / CFG.maulWarn;
     ctx.lineCap = 'butt';
     ctx.lineWidth = 7;
     ctx.strokeStyle = '#0009';
@@ -2474,4 +2349,5 @@ $('name').value = store.get('goated-name') || '';
 buildEventCards();
 selectEvent(store.get('goated-event'));
 showRecords();
+Maul.prepare(Object.values(ELEMENTS).map(e => e.color));      // auch wer bei offenem Maul die Fähigkeit wechselt
 requestAnimationFrame(frame);
