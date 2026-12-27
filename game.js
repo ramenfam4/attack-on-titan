@@ -18,7 +18,7 @@ const EVENTS = {
     name: 'Infinity', icon: '♾️', text: 'Du gegen 49 Gegner. Jeder Sieg macht dich 20 % größer und bringt dir eine neue Fähigkeit!',
     worms: 50, worldRadius: 4800, food: 3000, farmer: false, goat: false, map: 'Riesige Map',
     keepOnWin: true,
-    shrink: { after: 90, time: 75, to: 900 },      // nach 90 s zieht sich die Map 75 s lang zusammen, bis auf Radius 900
+    shrink: { after: 60, time: 75, to: 900 },      // nach 60 s zieht sich die Map 75 s lang zusammen, bis auf Radius 900
     winGrowth: 0.2,       // nach einem Sieg startet man die nächste Runde um 20 % größer
     winAbility: true,     // und bekommt eine zufällige Fähigkeit dazu
     keepLook: true,       // der Wurm sieht immer aus wie am Anfang, egal welche Fähigkeit gewählt ist
@@ -2283,7 +2283,7 @@ function buildEventCards() {
     add('icon', e.icon);
     add('title', e.name);
     add('text', e.text);
-    add('facts', `👥 ${e.worms} Spieler\n🗺️ ${e.map}\n👨‍🌾 ${e.farmer ? 'Mit Bauer' : 'Ohne Bauer'}\n🐐 ${e.goat ? 'Mit GOATED' : 'Ohne GOATED'}${e.shrink ? '\n⏱️ Schrumpft ab 1:30' : ''}`);
+    add('facts', `👥 ${e.worms} Spieler\n🗺️ ${e.map}\n👨‍🌾 ${e.farmer ? 'Mit Bauer' : 'Ohne Bauer'}\n🐐 ${e.goat ? 'Mit GOATED' : 'Ohne GOATED'}${e.shrink ? '\n⏱️ Schrumpft ab 1:00' : ''}`);
     add('record', '');
     card.addEventListener('click', () => {
       if (id !== mode) {
