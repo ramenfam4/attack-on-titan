@@ -98,7 +98,7 @@ const CFG = {
   biteEvery: 0.18,      // Sekunden zwischen zwei Bissen
   biteSize: 3,          // Körperstücke pro Biss, bei großen Würmern mehr
   windRadius: 420,
-  windForce: 1150,
+  windForce: 2100,      // Wucht des Windstoßes, schiebt etwa ein Drittel davon weit
   earthRange: 650,
   earthTargets: 4,
 };
