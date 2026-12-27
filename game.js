@@ -79,8 +79,8 @@ const CFG = {
   warpTime: 0.45,       // so lange verschwindet sein Körper im Eingang (nur Optik)
   warpShield: 0.8,      // kurzer Schutz beim Landen, für ihn und für alle, auf denen er landet
   healTime: 5,          // so lange wächst der grüne Wurm
-  healGrowth: 7,        // Größe pro Sekunde, große Würmer mehr
-  healRegrow: 14,       // so viele abgetrennte Körperstücke wachsen pro Sekunde nach
+  healGrowth: 12,       // Größe pro Sekunde, große Würmer mehr
+  healRegrow: 24,       // so viele abgetrennte Körperstücke wachsen pro Sekunde nach
   maulTime: 4,          // so lange ist das Supermaul offen
   maulWarn: 1.2,        // so viele Sekunden vor dem Ende beginnt die Vorwarnung
   mouthSize: 2.7,       // Größe des Mauls im Vergleich zum Wurm
@@ -105,7 +105,7 @@ const ELEMENTS = {
   // ui = helle Farbe für Anzeige und Minikarte, weil Schwarz dort nicht zu sehen wäre
   dig: { name: 'Erdtunnel', icon: '🕳️', color: '#1a1c22', ui: '#a4aec0', cooldown: 13, damage: 4 },
   warp: { name: 'Teleport', icon: '🌀', color: '#8f3dff', ui: '#b57bff', cooldown: 7, damage: 0 },
-  heal: { name: 'Heilung', icon: '🌿', color: '#2fb84c', cooldown: 14, damage: 0 },
+  heal: { name: 'Heilung', icon: '🌿', color: '#2fb84c', cooldown: 12, damage: 0 },
 };
 
 const VEGGIES = {
