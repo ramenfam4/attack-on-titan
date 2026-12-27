@@ -18,6 +18,7 @@ const EVENTS = {
     name: 'Infinity', icon: '♾️', text: 'Du gegen 49 Gegner. Jeder Sieg macht dich 20 % größer und bringt dir eine neue Fähigkeit!',
     worms: 50, worldRadius: 4800, food: 3000, farmer: false, goat: false, map: 'Riesige Map',
     keepOnWin: true,
+    shrink: { after: 90, time: 150, to: 900 },     // nach 90 s zieht sich die Map 150 s lang zusammen, bis auf Radius 900
     winGrowth: 0.2,       // nach einem Sieg startet man die nächste Runde um 20 % größer
     winAbility: true,     // und bekommt eine zufällige Fähigkeit dazu
     enemyGrowth: 0.2,
@@ -198,6 +199,7 @@ const sfx = {
   goat: () => [392, 523, 659, 784].forEach((f, i) => beep(f, f * 1.02, 0.22, 0.09, 'sawtooth', i * 0.09)),
   goatEnd: () => beep(600, 200, 0.35, 0.07, 'triangle'),
   danger: () => beep(180, 320, 0.3, 0.05, 'sawtooth'),
+  zone: () => { [220, 165, 220, 165].forEach((f, i) => beep(f, f, 0.32, 0.1, 'sawtooth', i * 0.36)); hiss(90, 400, 1.6, 0.3); },
   farmer: () => [196, 185, 196, 147].forEach((f, i) => beep(f, f, 0.25, 0.1, 'square', i * 0.2)),
   splat: () => { hiss(1400, 200, 0.16, 0.22); beep(110, 45, 0.14, 0.12, 'sine'); },
   boom: () => { hiss(1800, 70, 0.7, 0.35); beep(80, 35, 0.4, 0.16, 'sine'); },
@@ -975,7 +977,7 @@ function chooseTarget(bot, dt) {
   }
 
   // 2. Rand meiden
-  if (Math.hypot(h.x, h.y) > CFG.worldRadius - 200 - r) {
+  if (Math.hypot(h.x, h.y) > CFG.worldRadius - (isShrinking() ? 280 : 200) - r) {
     bot.target = Math.atan2(-h.y, -h.x) + rand(-0.4, 0.4);
     return;
   }
@@ -1255,6 +1257,24 @@ function collide() {
   }
 }
 
+/* ---------- Map zieht sich zusammen ---------- */
+let roundTime = 0;            // Sekunden seit Rundenbeginn
+const isShrinking = () => { const z = EVENTS[mode].shrink; return !!z && roundTime >= z.after && roundTime < z.after + z.time; };
+function updateZone(dt) {
+  const event = EVENTS[mode], z = event.shrink;
+  if (!z || state === 'won') return;
+  const before = roundTime;
+  roundTime += dt;
+  if (roundTime < z.after) return;
+  if (before < z.after && state === 'play') {
+    sfx.zone();
+    showBanner('farmerBanner', '⚠️ Die Map zieht sich zusammen!');
+  }
+  CFG.worldRadius = event.worldRadius + (z.to - event.worldRadius) * Math.min(1, (roundTime - z.after) / z.time);
+  CFG.food = Math.round(event.food * (CFG.worldRadius / event.worldRadius) ** 2);     // gleich dicht wie vorher
+  foods = foods.filter(f => f.x * f.x + f.y * f.y < (CFG.worldRadius - 10) ** 2);
+}
+
 function eatFood(dt) {
   for (const s of snakes) {
     if (!s.alive || isBuried(s)) continue;          // unter der Erde gibt es kein Futter
@@ -1285,6 +1305,7 @@ function eatFood(dt) {
 function update(dt) {
   time += dt;
   updateGoat(dt);
+  updateZone(dt);
   if (state === 'play' || state === 'won') controlPlayer();
   if (state === 'won') {
     wonTimer -= dt;
@@ -1400,6 +1421,16 @@ function drawBackground(view) {
   ctx.fill();
   ctx.beginPath();
   ctx.arc(0, 0, CFG.worldRadius, 0, TAU);
+  if (isShrinking()) {                 // glühender Rand, solange er näher kommt
+    const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+    ctx.strokeStyle = '#ff5a20';
+    for (const [width, alpha] of [[90, 0.1], [50, 0.16], [24, 0.3]]) {
+      ctx.globalAlpha = alpha * (0.6 + 0.4 * pulse);
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
   ctx.strokeStyle = '#ff4060';
   ctx.lineWidth = 8;
   ctx.stroke();
@@ -2009,6 +2040,14 @@ function updateHud() {
   $('farmer').textContent = farmer ? `👨‍🌾 Der Bauer jagt! ❤️ ${Math.ceil(farmer.lives)} · noch ${secs} s`
     : `👨‍🌾 Bauer in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
+  const z = EVENTS[mode].shrink;
+  if (z) {
+    const wait = Math.ceil(z.after - roundTime);
+    $('zone').classList.toggle('active', wait <= 10 && isRunning() && roundTime < z.after + z.time);
+    $('zone').textContent = wait > 0 ? `🗺️ Map schrumpft in ${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}`
+      : isShrinking() ? `⚠️ Map schrumpft! Noch ${Math.ceil(z.after + z.time - roundTime)} s` : '🗺️ Map ist jetzt klein';
+  }
+
   const goated = isGoated(player);
   $('goat').classList.toggle('active', goated);
   $('goatLabel').textContent = goated
@@ -2033,7 +2072,7 @@ function updateBoard() {
     return li;
   }));
 
-  const c = 70, k = 66 / CFG.worldRadius;
+  const c = 70, k = 66 / EVENTS[mode].worldRadius;      // zeigt immer die ganze Map, auch wenn sie schrumpft
   mapCtx.clearRect(0, 0, 140, 140);
   mapCtx.fillStyle = '#0008';
   mapCtx.strokeStyle = '#ff406099';
@@ -2041,6 +2080,13 @@ function updateBoard() {
   mapCtx.beginPath();
   mapCtx.arc(c, c, 67, 0, TAU);
   mapCtx.fill();
+  if (CFG.worldRadius < EVENTS[mode].worldRadius) {     // verlorenes Gebiet rot
+    mapCtx.arc(c, c, CFG.worldRadius * k, 0, TAU, true);
+    mapCtx.fillStyle = '#a0182c90';
+    mapCtx.fill();
+    mapCtx.beginPath();
+    mapCtx.arc(c, c, CFG.worldRadius * k, 0, TAU);
+  }
   mapCtx.stroke();
   for (const s of snakes) {
     const me = s === player;
@@ -2077,6 +2123,7 @@ function selectEvent(id) {
   round = 1;
   store.set('goated-event', mode);
   $('farmer').classList.toggle('hidden', !hasFarmer);
+  $('zone').classList.toggle('hidden', !EVENTS[mode].shrink);
   for (const id of ['goatLabel', 'goatBar']) $(id).classList.toggle('hidden', !goat);
   for (const card of $('events').children) card.setAttribute('aria-pressed', card.dataset.event === mode);
   buildWorld();                        // Hintergrund der Lobby
@@ -2088,6 +2135,9 @@ function buildWorld() {
   const keep = winner && EVENTS[mode].keepOnWin ? winner : null;
   const { winGrowth = 0, winAbility } = EVENTS[mode], bigger = 1 + winGrowth;
   reward = null;
+  roundTime = 0;
+  CFG.worldRadius = EVENTS[mode].worldRadius;        // jede Runde beginnt wieder mit der vollen Map
+  CFG.food = EVENTS[mode].food;
   snakes = [];
   foods = [];
   particles = [];
@@ -2218,7 +2268,7 @@ function buildEventCards() {
     add('icon', e.icon);
     add('title', e.name);
     add('text', e.text);
-    add('facts', `👥 ${e.worms} Spieler\n🗺️ ${e.map}\n👨‍🌾 ${e.farmer ? 'Mit Bauer' : 'Ohne Bauer'}\n🐐 ${e.goat ? 'Mit GOATED' : 'Ohne GOATED'}`);
+    add('facts', `👥 ${e.worms} Spieler\n🗺️ ${e.map}\n👨‍🌾 ${e.farmer ? 'Mit Bauer' : 'Ohne Bauer'}\n🐐 ${e.goat ? 'Mit GOATED' : 'Ohne GOATED'}${e.shrink ? '\n⏱️ Schrumpft ab 1:30' : ''}`);
     add('record', '');
     card.addEventListener('click', () => {
       if (id !== mode) {

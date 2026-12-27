@@ -26,8 +26,8 @@ html, body {
 #goat.active #goatLabel { color: #ffd84a; font-size: 22px; }
 #goat.active #goatFill { background: linear-gradient(90deg, #ff9d00, #ffe96b); }
 
-#farmer { margin-top: 8px; font-size: 14px; font-weight: bold; text-shadow: 0 1px 3px #000; }
-#farmer.active { color: #ff6b75; font-size: 17px; }
+#farmer, #zone { margin-top: 8px; font-size: 14px; font-weight: bold; text-shadow: 0 1px 3px #000; }
+#farmer.active, #zone.active { color: #ff6b75; font-size: 17px; }
 
 #board { position: absolute; top: 12px; right: 12px; width: 190px; padding: 10px 12px; border-radius: 10px; background: #0007; font-size: 13px; }
 #board h2 { margin-bottom: 6px; font-size: 14px; }
