@@ -78,6 +78,9 @@ const CFG = {
   warpRange: 420,       // so weit springt der lila Wurm, große Würmer weiter
   warpTime: 0.45,       // so lange verschwindet sein Körper im Eingang (nur Optik)
   warpShield: 0.8,      // kurzer Schutz beim Landen, für ihn und für alle, auf denen er landet
+  healTime: 5,          // so lange wächst der grüne Wurm
+  healGrowth: 4,        // Größe pro Sekunde, große Würmer mehr
+  healRegrow: 14,       // so viele abgetrennte Körperstücke wachsen pro Sekunde nach
   maulTime: 4,          // so lange ist das Supermaul offen
   maulWarn: 1.2,        // so viele Sekunden vor dem Ende beginnt die Vorwarnung
   mouthSize: 2.7,       // Größe des Mauls im Vergleich zum Wurm
@@ -102,6 +105,7 @@ const ELEMENTS = {
   // ui = helle Farbe für Anzeige und Minikarte, weil Schwarz dort nicht zu sehen wäre
   dig: { name: 'Erdtunnel', icon: '🕳️', color: '#1a1c22', ui: '#a4aec0', cooldown: 13, damage: 4 },
   warp: { name: 'Teleport', icon: '🌀', color: '#8f3dff', ui: '#b57bff', cooldown: 7, damage: 0 },
+  heal: { name: 'Heilung', icon: '🌿', color: '#2fb84c', cooldown: 14, damage: 0 },
 };
 
 const VEGGIES = {
@@ -199,6 +203,7 @@ const sfx = {
   dig: () => { hiss(700, 120, 0.8, 0.4); hiss(300, 90, 1.1, 0.3, 0.3); },
   erupt: () => { hiss(1200, 50, 1.1, 0.5); beep(70, 28, 0.7, 0.25, 'sine'); },
   warp: () => { beep(240, 1500, 0.22, 0.07, 'sine'); beep(1700, 320, 0.32, 0.05, 'triangle', 0.14); hiss(900, 5200, 0.3, 0.1, 0, 'bandpass'); },
+  heal: () => { [440, 554, 659, 880].forEach((f, i) => beep(f, f * 1.01, 0.5, 0.05, 'sine', i * 0.11)); hiss(500, 2600, 0.8, 0.05, 0, 'bandpass'); },
   swap: () => beep(620, 880, 0.07, 0.06, 'triangle'),
   warn: () => beep(1150, 1050, 0.09, 0.1, 'square'),
   maulEnd: () => beep(420, 130, 0.25, 0.1, 'triangle'),
@@ -231,7 +236,7 @@ const isHidden = s => s.ghost > 0 || isBuried(s);   // Gegner und Bauer sehen ih
 const isSafe = s => isGoated(s) || untouchable(s);
 
 // Diese Fähigkeiten wirken eine Zeit lang (gleichnamiger Zähler am Wurm), davon läuft immer nur eine
-const TIMED = ['zap', 'iron', 'ghost', 'maul', 'dig'];
+const TIMED = ['zap', 'iron', 'ghost', 'maul', 'dig', 'heal'];
 const activeElement = s => TIMED.find(e => s[e] > 0);
 const canUse = s => s.alive && s.cool <= 0 && !isBuried(s) && !(TIMED.includes(s.element) && activeElement(s));
 
@@ -256,6 +261,8 @@ class Snake {
     this.bolts = null;
     this.boltTime = 0;
     this.ghost = 0;              // restliche Sekunden unsichtbar
+    this.heal = 0;               // restliche Sekunden Heilung
+    this.healMax = 1;
     this.ramHit = false;
     this.pushX = this.pushY = 0; // Windstoß
     this.pusher = null;
@@ -303,6 +310,13 @@ class Snake {
     this.limit += gain * 1.5;    // abgetrennter Körper wächst nur durch Fressen nach
   }
 
+  // Heilung: wächst ohne Futter, und ein abgetrennter Körper kommt schnell zurück. Zählt nicht als gegessen.
+  regrow(dt) {
+    const gain = CFG.healGrowth * powerOf(this) * dt;
+    this.mass += gain;
+    this.limit += CFG.healRegrow * dt + gain * 1.5;
+  }
+
   move(dt) {
     const goated = isGoated(this), r = this.radius;
     this.shield = Math.max(0, this.shield - dt);
@@ -310,6 +324,8 @@ class Snake {
     this.zap = Math.max(0, this.zap - dt);
     this.iron = Math.max(0, this.iron - dt);
     this.ghost = Math.max(0, this.ghost - dt);
+    if (this.heal > 0) this.regrow(Math.min(dt, this.heal));
+    this.heal = Math.max(0, this.heal - dt);
     const maulBefore = this.maul;
     this.maul = Math.max(0, this.maul - dt);
     if (this === player && maulBefore > 0) {
@@ -717,6 +733,9 @@ function useAbility(s, aimAngle, distance) {
     digIn(s);
   } else if (s.element === 'warp') {
     warp(s, aimAngle, distance);
+  } else if (s.element === 'heal') {
+    s.heal = s.healMax = CFG.healTime * reach;
+    FX.heal(s);
   } else if (s.element === 'maul') {
     s.maul = CFG.maulTime * reach;
     s.biteWait = 0;
@@ -789,6 +808,7 @@ function updateAbilities(dt) {
       hurtFarmer(ELEMENTS[activeElement(s)].damage * powerOf(s), s);
     }
   }
+  for (const s of snakes) if (s.heal > 0) FX.spores(s);
   for (const s of snakes) if (s.zap > 0) FX.sparks(pick(s.segs).x, pick(s.segs).y, 1, '#a9c8ff', 260);
   for (const w of waves) w.left -= dt;
   waves = waves.filter(w => w.left > 0);
@@ -853,6 +873,8 @@ function botAbility(bot) {
       const goal = cutOff(bot, bot.prey, 240 + bot.prey.radius * 2, 0);
       useAbility(bot, headingTo(h, goal), Math.sqrt(dist2(h, goal)));
     }
+  } else if (el === 'heal') {
+    useAbility(bot);                 // Wachsen lohnt sich immer
   } else if (el === 'dig') {
     // Merkt sich vor dem Abtauchen ein Ziel, denn unten sieht auch er niemanden
     const threat = nearest(bot, 350, s => beats(s, bot)), foe = nearest(bot, 750, s => !isSafe(s));
@@ -1409,6 +1431,7 @@ function drawSnake(s, view) {
 
   if (goated) strokeBody(s.segs, r * 3.1 + Math.sin(time * 10) * 5, aura);
   if (!goated && s.zap <= 0 && s.isBoosting) strokeBody(s.segs, r * 2.7, s.color + '40');
+  if (s.heal > 0) FX.drawLeaves(ctx, s);
   const black = s.element === 'dig';
   if (black) {
     const tail = s.segs[s.segs.length - 1], before = s.segs[s.segs.length - 2];
@@ -1430,6 +1453,7 @@ function drawSnake(s, view) {
     ctx.fill();
   }
 
+  if (s.heal > 0) FX.drawHealing(ctx, s, goated);
   if (s.iron > 0) drawIronShield(s);
   if (s.zap > 0) FX.drawBolts(ctx, s);
 
@@ -2122,6 +2146,7 @@ function updateHud() {
   const breaking = isBuried(player) && player.dig < CFG.digWarn;
   $('ability').classList.toggle('ending', ending || breaking);
   if (isBuried(player)) $('abilityName').textContent = `${breaking ? '⚠️ Ausbruch in' : 'Klick: raus ·'} ${player.dig.toFixed(1)} s`;
+  if (active === 'heal' && player.element === 'heal') $('abilityName').textContent = `Du wächst noch ${player.heal.toFixed(1)} s`;
   if (ending) $('abilityName').textContent = `⚠️ Maul zu in ${player.maul.toFixed(1)} s!`;
   $('abilityFill').style.transform = `scaleX(${1 - player.cool / player.coolMax})`;
   $('abilityBtn').style.opacity = ready || canSurface(player) ? 1 : 0.4;

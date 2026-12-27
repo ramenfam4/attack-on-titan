@@ -63,6 +63,50 @@ const FX = (() => {
     x.stroke();
   }));
 
+  // Frische Blätter mit Adern und Lichtkante, der Stiel sitzt links
+  const SPROUT = speedUp([['#2c7a2f', '#7ccf4e'], ['#226b33', '#5fbf57'], ['#3d8a2c', '#a2dc5c']].map(([dark, light]) => sprite(96, 56, x => {
+    const shape = () => {
+      x.beginPath();
+      x.moveTo(2, 28);
+      x.bezierCurveTo(22, 0, 62, 2, 94, 26);
+      x.bezierCurveTo(64, 52, 24, 56, 2, 28);
+      x.closePath();
+    };
+    const g = x.createLinearGradient(0, 4, 0, 54);
+    g.addColorStop(0, light);
+    g.addColorStop(0.5, dark);
+    g.addColorStop(0.52, light);
+    g.addColorStop(1, dark);
+    x.fillStyle = g;
+    shape();
+    x.fill();
+    x.save();
+    x.clip();
+    x.strokeStyle = '#e4ffc050';
+    x.lineWidth = 1.2;
+    for (let i = 0; i < 7; i++) {
+      const at = 12 + i * 11;
+      for (const side of [-1, 1]) {
+        x.beginPath();
+        x.moveTo(at, 28);
+        x.quadraticCurveTo(at + 9, 28 + side * 9, at + 20, 28 + side * 24);
+        x.stroke();
+      }
+    }
+    x.restore();
+    x.strokeStyle = '#e9ffcb90';
+    x.lineWidth = 2;
+    x.beginPath();
+    x.moveTo(2, 28);
+    x.quadraticCurveTo(50, 25, 92, 26);
+    x.stroke();
+    x.strokeStyle = '#0d2a10b0';
+    x.lineWidth = 1.5;
+    shape();
+    x.stroke();
+  })));
+  const GREEN = speedUp([sprite(64, 64, x => blob(x, 32, 32, 32, '96,255,120', 1)), sprite(64, 64, x => blob(x, 32, 32, 32, '225,255,170', 1))]);
+
   // Erdklumpen mit unregelmäßigem Rand, Licht von oben links, Krümeln und Schatten
   const CLOD = ['#7a5432', '#644226', '#8a6440', '#553720', '#6f4a2b', '#4a301c', '#7d5b3b', '#5e4029'].map(tone => sprite(64, 64, x => {
     const lump = (cx, cy, r) => {
@@ -520,7 +564,11 @@ const FX = (() => {
     ctx.globalCompositeOperation = 'lighter';
     for (const p of parts) {
       const t = p.life / p.max;
-      if (p.kind === 'flame') {
+      if (p.kind === 'spore') {
+        const x = p.x + Math.sin(p.rot + p.life * 4) * p.size * 1.5;
+        ctx.globalAlpha = Math.min(1, t * 2, (1 - t) * 6) * 0.85;
+        ctx.drawImage(GREEN[p.pic % 2], x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+      } else if (p.kind === 'flame') {
         ctx.globalAlpha = Math.min(1, t * 1.8) * 0.42;
         ctx.drawImage(FLAME[Math.min(5, 1 + Math.floor((1 - t) * 5))], p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
       } else if (p.kind === 'flash') {
@@ -616,6 +664,54 @@ const FX = (() => {
         for (const [x, y] of b.pts) ctx.lineTo(x, y);
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+
+  /* ---------- Heilung ---------- */
+  // Start: Blätter und Leuchtsporen wirbeln auf
+  function heal(s) {
+    const r = s.radius;
+    if (!near(s.head.x, s.head.y)) return;
+    for (let i = 0; i < 30; i++) {
+      const p = pick(s.segs);
+      add('spore', p.x, p.y, rand(0, TAU), r * rand(2, 9), rand(0.6, 1.3), rand(3, 7), { drag: 2.5, swirl: 1.5 });
+    }
+  }
+  // Solange er wächst, steigen einzelne Sporen auf
+  function spores(s) {
+    const p = pick(s.segs), r = s.radius;
+    if (R() > 0.45 || !near(p.x, p.y)) return;
+    add('spore', p.x + rand(-1, 1) * r, p.y + rand(-1, 1) * r, -Math.PI / 2 + rand(-0.4, 0.4), rand(25, 80), rand(0.8, 1.6), rand(2.5, 6), { drag: 0.4 });
+  }
+  // Blätter sprießen vom Kopf zum Schwanz aus den Seiten und ziehen sich am Ende wieder zurück
+  function drawLeaves(ctx, s) {
+    const age = s.healMax - s.heal, r = s.radius, n = s.segs.length;
+    for (let i = 3; i < n - 1; i += 3) {
+      const grown = clamp((age - i / n * 0.7) / 0.45, 0, 1) * clamp(s.heal / 0.8, 0, 1);
+      if (grown <= 0) continue;
+      const p = s.segs[i], q = s.segs[i - 1], along = Math.atan2(q.y - p.y, q.x - p.x), size = r * (1.25 + 0.3 * Math.sin(i * 2.4)) * grown;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(along + side * (1.95 + Math.sin(time * 5 + i) * 0.12));
+        ctx.drawImage(SPROUT[(i + side + 1) % 3], r * 0.65, -size * 0.3, size, size * 0.6);
+        ctx.restore();
+      }
+    }
+  }
+  // Lichtwellen laufen durch den Körper. GOATED-Würmer leuchten nicht nach außen, sonst sähe ihre Aura grün aus.
+  function drawHealing(ctx, s, goated) {
+    const r = s.radius, fade = Math.min(1, s.heal / 0.8, (s.healMax - s.heal) * 4);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < s.segs.length; i += 2) {
+      const p = s.segs[i], wave = Math.max(0, Math.sin(i * 0.3 - time * 7)) ** 3, k = r * (goated ? 1 : 1.5 + wave * 0.6);
+      ctx.globalAlpha = fade * (0.1 + wave * 0.5);
+      ctx.drawImage(GREEN[0], p.x - k, p.y - k, k * 2, k * 2);
+      if (wave < 0.3) continue;
+      ctx.globalAlpha = fade * wave * 0.55;
+      ctx.drawImage(GREEN[1], p.x - r * 0.8, p.y - r * 0.8, r * 1.6, r * 1.6);
     }
     ctx.restore();
   }
@@ -718,6 +814,6 @@ const FX = (() => {
     ctx.fill();
   }
 
-  return { update, drawGround, drawAir, drawFireball, drawBolts, drawWave, flame, explosion, impact, eruption, burrow, warp, drawPortal, drawWarpTrail, wind, sparks, crumbs,
+  return { update, drawGround, drawAir, drawFireball, drawBolts, drawWave, flame, explosion, impact, eruption, burrow, heal, spores, drawLeaves, drawHealing, warp, drawPortal, drawWarpTrail, wind, sparks, crumbs,
     sprite, blob, speedUp, CLOD, PLATE, HELMET, measure, quality: () => quality, clear: () => { parts = []; decals = []; }, count: () => parts.length };
 })();
