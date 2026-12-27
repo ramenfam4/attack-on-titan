@@ -118,7 +118,7 @@ const BlackWorm = (() => {
   const RINGS = speedUp([ringSheet(BLACK), ringSheet(GOLD)]);
 
   // Richtung, Lichteinfall und Breite an jedem Glied
-  function slices(segs, r) {
+  function slices(segs, r, taper = 4) {
     const n = segs.length, out = [];
     let tx = 1, ty = 0;
     for (let i = 0; i < n; i++) {
@@ -126,7 +126,7 @@ const BlackWorm = (() => {
       const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy);
       if (d > 0.5) { tx = dx / d; ty = dy / d; }
       out.push({ x: segs[i].x, y: segs[i].y, tx, ty, lit: -ty * LX + tx * LY, still: d <= 0.5,
-        w: r * Math.max(0.16, Math.sqrt(Math.min(1, (n - 1 - i) / 4))) });      // hinten spitz
+        w: r * Math.max(0.16, Math.sqrt(Math.min(1, (n - 1 - i) / taper))) });      // hinten spitz
     }
     return out;
   }
@@ -571,5 +571,5 @@ const BlackWorm = (() => {
     ctx.globalAlpha = 1;
   }
 
-  return { body, head, shade, soil, tunnel, digging, quake, trail };
+  return { slices, body, head, shade, soil, tunnel, digging, quake, trail };
 })();

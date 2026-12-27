@@ -623,7 +623,7 @@ function warpTarget(s, angle, want = Infinity) {
 // Springt über alles hinweg und macht keinen Schaden. Der Körper kriecht aus dem Ausgang nach.
 function warp(s, angle, want) {
   const from = { x: s.head.x, y: s.head.y }, to = warpTarget(s, angle, want), r = s.radius;
-  jumps.push({ segs: isHidden(s) ? [] : s.segs.map(p => ({ ...p })), r, color: s.color, from, to, left: CFG.warpTime });
+  jumps.push({ segs: isHidden(s) ? [] : s.segs.map(p => ({ ...p })), r, element: s.element, from, to, left: CFG.warpTime });
   portals.push({ x: from.x, y: from.y, r, age: 0, left: CFG.warpTime + 0.2, spin: 1 });
   portals.push({ x: to.x, y: to.y, r, age: 0, left: 0.6, spin: -1, snake: s });
   FX.warp(from.x, from.y, r, true);
@@ -1432,6 +1432,11 @@ function drawSnake(s, view) {
   if (goated) strokeBody(s.segs, r * 3.1 + Math.sin(time * 10) * 5, aura);
   if (!goated && s.zap <= 0 && s.isBoosting) strokeBody(s.segs, r * 2.7, s.color + '40');
   if (s.heal > 0) FX.drawLeaves(ctx, s);
+  // Schatten auf dem Boden
+  ctx.save();
+  ctx.translate(r * 0.22, r * 0.3);
+  strokeBody(s.segs.slice(0, Math.max(2, s.segs.length - 4)), r * 1.9, '#0006');
+  ctx.restore();
   const black = s.element === 'dig';
   if (black) {
     const tail = s.segs[s.segs.length - 1], before = s.segs[s.segs.length - 2];
@@ -1439,18 +1444,7 @@ function drawSnake(s, view) {
     // Kriecht er noch aus dem Loch, verschwindet sein Ende im Dunkeln
     if (!isBuried(s) && time - s.emerged < 8 && dist2(tail, before) < 1) BlackWorm.shade(ctx, tail.x, tail.y, r * 1.5);
   } else {
-    strokeBody(s.segs, r * 2 + 4, '#0009');
-    strokeBody(s.segs, r * 2, color);
-
-    // Streifenmuster
-    ctx.fillStyle = gold ? '#fff3b0' : s.element === 'ghost' ? '#b4c0d4' : '#ffffff55';
-    ctx.beginPath();
-    for (let i = 4; i < s.segs.length; i += 4) {
-      const p = s.segs[i];
-      ctx.moveTo(p.x + r * 0.55, p.y);
-      ctx.arc(p.x, p.y, r * 0.55, 0, TAU);
-    }
-    ctx.fill();
+    Worms.body(ctx, s.segs, r, view, s.element, gold);
   }
 
   if (s.heal > 0) FX.drawHealing(ctx, s, goated);
@@ -1461,42 +1455,31 @@ function drawSnake(s, view) {
   ctx.save();
   ctx.translate(s.head.x, s.head.y);
   ctx.rotate(s.angle);
-  if (goated) drawGoatParts(r);
+  if (goated) Worms.goat(ctx, r);
   if (s.maul > 0) {
     drawMaul(s, r, color);
   } else if (black && !ironVisible(s)) {
     BlackWorm.head(ctx, r, s.angle, { gold, goated, seed: s.name.length });
+  } else if (ironVisible(s)) {
+    ctx.save();
+    ctx.rotate(-s.angle);               // Licht kommt immer von oben links
+    ctx.drawImage(FX.HELMET, -r * 1.6, -r * 1.6, r * 3.2, r * 3.2);
+    ctx.restore();
+    Worms.eyes(ctx, r, s.element, goated);
   } else {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.1, 0, TAU);
-    ctx.fill();
-    if (ironVisible(s)) {
-      ctx.save();
-      ctx.rotate(-s.angle);             // Licht kommt immer von oben links
-      ctx.drawImage(FX.HELMET, -r * 1.6, -r * 1.6, r * 3.2, r * 3.2);
-      ctx.restore();
-    }
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(r * 0.4, side * r * 0.5, r * 0.38, 0, TAU);
-      ctx.fill();
-      ctx.lineWidth = r * 0.08;
-      ctx.strokeStyle = '#0006';
-      ctx.stroke();
-      ctx.fillStyle = goated ? '#c40000' : '#111';
-      ctx.beginPath();
-      ctx.arc(r * 0.54, side * r * 0.5, r * 0.2, 0, TAU);
-      ctx.fill();
-    }
+    Worms.head(ctx, r, s.angle, s.element, { gold, seed: s.name.length, color });
   }
   ctx.restore();
 
   ctx.fillStyle = !goated ? '#fff' : s === player ? '#ffd84a' : edible ? '#6dffa0' : '#ff6b75';
   ctx.font = `bold ${13 + r * 0.25}px "Trebuchet MS", sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText((goated ? '🐐 ' : '') + ELEMENTS[s.element].icon + ' ' + s.name, s.head.x, s.head.y - r * 1.1 - (maulEnding(s) ? r * 2.5 : s.maul > 0 ? r * 2.3 : goated ? r * 1.3 : 0) - 10);
+  const label = (goated ? '🐐 ' : '') + ELEMENTS[s.element].icon + ' ' + s.name;
+  const labelY = s.head.y - r * 1.4 - (maulEnding(s) ? r * 2.2 : s.maul > 0 ? r * 2 : goated ? r * 1.2 : 0) - 10;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#000a';           // auch auf hellen Würmern lesbar
+  ctx.strokeText(label, s.head.x, labelY);
+  ctx.fillText(label, s.head.x, labelY);
   ctx.globalAlpha = 1;
 }
 
@@ -1604,27 +1587,6 @@ function drawIronShield(s) {
 }
 
 // Ziegenhörner und Bart, Blickrichtung ist +x
-function drawGoatParts(r) {
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.moveTo(r * 0.9, -r * 0.35);
-  ctx.lineTo(r * 1.9, 0);
-  ctx.lineTo(r * 0.9, r * 0.35);
-  ctx.fill();
-  ctx.fillStyle = '#7a5230';
-  ctx.strokeStyle = '#2b1a0c';
-  ctx.lineWidth = r * 0.08;
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(r * 0.35, side * r * 0.85);
-    ctx.quadraticCurveTo(r * 0.3, side * r * 2.1, -r * 1.3, side * r * 1.9);
-    ctx.quadraticCurveTo(-r * 0.3, side * r * 1.6, -r * 0.4, side * r * 0.85);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-}
-
 // Einschlagfläche am Boden, wird bis zum Aufprall immer voller
 function drawZone(v) {
   if (v.left > CFG.warnTime || v.left < -CFG.zoneLinger) return;
@@ -1782,10 +1744,17 @@ function drawFarmer(view) {
   if (f.x < view.l - wide || f.x > view.r + wide || f.y < view.t - 40 || f.y > view.b + 160 * k) return;
   ctx.save();
   ctx.translate(f.x, f.y);
-  ctx.fillStyle = '#0007';
-  ctx.beginPath();
-  ctx.ellipse(6 * k, 2 * k, 36 * k, 15 * k, 0, 0, TAU);
-  ctx.fill();
+  // Weicher Schatten, die Sonne steht links oben
+  ctx.save();
+  ctx.translate(9 * k, 1 * k);
+  ctx.scale(1, 0.42);
+  const dark = ctx.createRadialGradient(0, 0, 6 * k, 0, 0, 42 * k);
+  dark.addColorStop(0, '#000c');
+  dark.addColorStop(0.45, '#0008');
+  dark.addColorStop(1, '#0000');
+  ctx.fillStyle = dark;
+  ctx.fillRect(-42 * k, -42 * k, 84 * k, 84 * k);
+  ctx.restore();
 
   const model = Farmer3D.render({
     yaw: f.yaw,
@@ -1889,13 +1858,9 @@ function drawDive(d, view) {
 }
 
 // Sprung: Der Körper wird in den Eingang gezogen, ein kurzer Lichtstreif zeigt den Weg
-function drawJump(j) {
+function drawJump(j, view) {
   const t = j.left / CFG.warpTime, rest = j.segs.slice(0, Math.ceil(j.segs.length * t));
-  ctx.lineCap = ctx.lineJoin = 'round';
-  if (rest.length > 1) {
-    strokeBody(rest, j.r * 2 + 4, '#0009');
-    strokeBody(rest, j.r * 2, j.color);
-  }
+  Worms.body(ctx, rest, j.r, view, j.element);
   if (t > 0.5) FX.drawWarpTrail(ctx, j.from, j.to, j.r, t * 2 - 1);
 }
 
@@ -1930,7 +1895,7 @@ function drawSurface(view) {
   for (const s of snakes) if (isBuried(s) && s !== player) drawMound(s);
   for (const d of dives) drawDive(d, view);
   for (const p of portals) FX.drawPortal(ctx, p);
-  jumps.forEach(drawJump);
+  for (const j of jumps) drawJump(j, view);
   drawWarpAim();
 
   // Kleine zuerst, der Spieler liegt immer oben
@@ -2349,5 +2314,7 @@ $('name').value = store.get('goated-name') || '';
 buildEventCards();
 selectEvent(store.get('goated-event'));
 showRecords();
+Worms.prepare();
+Farmer3D.prepare();
 Maul.prepare(Object.values(ELEMENTS).map(e => e.color));      // auch wer bei offenem Maul die Fähigkeit wechselt
 requestAnimationFrame(frame);
