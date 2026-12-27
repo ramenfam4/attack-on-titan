@@ -2016,6 +2016,7 @@ function updateSlots() {
   });
 }
 
+let killsShown = 0;
 function updateHud() {
   updateSlots();
   $('round').textContent = round;
@@ -2037,7 +2038,16 @@ function updateHud() {
   $('abilityBtn').style.opacity = ready || canSurface(player) ? 1 : 0.4;
   $('score').textContent = Math.floor(player.mass);
   $('eaten').textContent = Math.floor(player.eaten);
-  $('kills').textContent = player.kills;
+  if (killsShown !== player.kills) {
+    const more = player.kills > killsShown;
+    killsShown = player.kills;
+    $('kills').textContent = killsShown;
+    $('killBox').classList.remove('pop');
+    if (more) {
+      void $('killBox').offsetWidth;            // Animation neu starten
+      $('killBox').classList.add('pop');
+    }
+  }
 
   const secs = Math.ceil(farmerTimer);
   $('farmer').classList.toggle('active', !!farmer);

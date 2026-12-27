@@ -29,7 +29,17 @@ html, body {
 #farmer, #zone { margin-top: 8px; font-size: 14px; font-weight: bold; text-shadow: 0 1px 3px #000; }
 #farmer.active, #zone.active { color: #ff6b75; font-size: 17px; }
 
-#board { position: absolute; top: 12px; right: 12px; width: 190px; padding: 10px 12px; border-radius: 10px; background: #0007; font-size: 13px; }
+/* Kills oben rechts in der Ecke, die Rangliste sitzt darunter */
+#killBox {
+  transform-origin: top right;
+  position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 8px; padding: 4px 14px;
+  border: 2px solid #ff5a6480; border-radius: 10px; background: #000a; font-size: 16px; font-weight: bold;
+}
+#kills { min-width: 1ch; color: #ff6b75; font-size: 26px; line-height: 1.2; text-align: right; }
+#killBox.pop { animation: kill .45s ease-out; }
+ kill { 30% { transform: scale(1.18); border-color: #ffd84a; box-shadow: 0 0 18px #ff5a64; } }
+
+#board { position: absolute; top: 66px; right: 12px; width: 190px; padding: 10px 12px; border-radius: 10px; background: #0007; font-size: 13px; }
 #board h2 { margin-bottom: 6px; font-size: 14px; }
 #board ol { list-style: none; }
 #board li { display: flex; gap: 6px; line-height: 1.55; }
@@ -77,7 +87,9 @@ html, body {
 @media (pointer: coarse) { #boostBtn, #abilityBtn { display: block; } }
 
 @media (max-width: 600px) {
-  #board { width: 130px; font-size: 11px; padding: 8px; }
+  #killBox { padding: 2px 10px; font-size: 13px; }
+  #kills { font-size: 20px; }
+  #board { top: 52px; width: 130px; font-size: 11px; padding: 8px; }
   #board li:nth-child(n+6):not(.me) { display: none; }
   #goat { left: 16px; transform: none; text-align: left; }
   #minimap { width: 96px; height: 96px; }
