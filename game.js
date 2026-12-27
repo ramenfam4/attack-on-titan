@@ -21,6 +21,7 @@ const EVENTS = {
     shrink: { after: 90, time: 150, to: 900 },     // nach 90 s zieht sich die Map 150 s lang zusammen, bis auf Radius 900
     winGrowth: 0.2,       // nach einem Sieg startet man die nächste Runde um 20 % größer
     winAbility: true,     // und bekommt eine zufällige Fähigkeit dazu
+    keepLook: true,       // der Wurm sieht immer aus wie am Anfang, egal welche Fähigkeit gewählt ist
     enemyGrowth: 0.2,
   },
 };
@@ -255,7 +256,8 @@ const canUse = s => s.alive && s.cool <= 0 && !isBuried(s) && !(TIMED.includes(s
 class Snake {
   constructor(name, element, pos, mass) {
     this.name = name;
-    this.element = element;      // gewählte Fähigkeit, bestimmt auch die Farbe
+    this.element = element;      // gewählte Fähigkeit
+    this.skin = element;         // Aussehen am Anfang
     this.abilities = [element];  // alle Fähigkeiten, die er besitzt
     this.cools = {};             // Abklingzeit je Fähigkeit
     this.coolMaxes = {};
@@ -304,7 +306,9 @@ class Snake {
       });
     }
   }
-  get color() { return ELEMENTS[this.element].color; }
+  // Das Aussehen folgt der gewählten Fähigkeit, außer im Event bleibt es fest
+  get look() { return EVENTS[mode].keepLook ? this.skin : this.element; }
+  get color() { return ELEMENTS[this.look].color; }
   get cool() { return this.cools[this.element] || 0; }
   set cool(v) { this.cools[this.element] = v; }
   get coolMax() { return this.coolMaxes[this.element] || 1; }
@@ -634,7 +638,7 @@ function warpTarget(s, angle, want = Infinity) {
 // Springt über alles hinweg und macht keinen Schaden. Der Körper kriecht aus dem Ausgang nach.
 function warp(s, angle, want) {
   const from = { x: s.head.x, y: s.head.y }, to = warpTarget(s, angle, want), r = s.radius;
-  jumps.push({ segs: isHidden(s) ? [] : s.segs.map(p => ({ ...p })), r, element: s.element, from, to, left: CFG.warpTime });
+  jumps.push({ segs: isHidden(s) ? [] : s.segs.map(p => ({ ...p })), r, element: s.look, from, to, left: CFG.warpTime });
   portals.push({ x: from.x, y: from.y, r, age: 0, left: CFG.warpTime + 0.2, spin: 1 });
   portals.push({ x: to.x, y: to.y, r, age: 0, left: 0.6, spin: -1, snake: s });
   FX.warp(from.x, from.y, r, true);
@@ -1478,14 +1482,14 @@ function drawSnake(s, view) {
   ctx.translate(r * 0.22, r * 0.3);
   strokeBody(s.segs.slice(0, Math.max(2, s.segs.length - 4)), r * 1.9, '#0006');
   ctx.restore();
-  const black = s.element === 'dig';
+  const black = s.look === 'dig';
   if (black) {
     const tail = s.segs[s.segs.length - 1], before = s.segs[s.segs.length - 2];
     BlackWorm.body(ctx, s.segs, r, view, { gold, dirt: isBuried(s) ? 1 : clamp(1 - (time - s.emerged) / 7, 0, 1) });
     // Kriecht er noch aus dem Loch, verschwindet sein Ende im Dunkeln
     if (!isBuried(s) && time - s.emerged < 8 && dist2(tail, before) < 1) BlackWorm.shade(ctx, tail.x, tail.y, r * 1.5);
   } else {
-    Worms.body(ctx, s.segs, r, view, s.element, gold);
+    Worms.body(ctx, s.segs, r, view, s.look, gold);
   }
 
   if (s.heal > 0) FX.drawHealing(ctx, s, goated);
@@ -1506,9 +1510,9 @@ function drawSnake(s, view) {
     ctx.rotate(-s.angle);               // Licht kommt immer von oben links
     ctx.drawImage(FX.HELMET, -r * 1.6, -r * 1.6, r * 3.2, r * 3.2);
     ctx.restore();
-    Worms.eyes(ctx, r, s.element, goated);
+    Worms.eyes(ctx, r, s.look, goated);
   } else {
-    Worms.head(ctx, r, s.angle, s.element, { gold, seed: s.name.length, color });
+    Worms.head(ctx, r, s.angle, s.look, { gold, seed: s.name.length, color });
   }
   ctx.restore();
 
@@ -1894,7 +1898,7 @@ function drawMound(s) {
 // Der Körper wird Stück für Stück ins Loch gezogen
 function drawDive(d, view) {
   const r = d.snake.radius, rest = d.segs.slice(0, Math.ceil(d.segs.length * d.left / 0.7));
-  BlackWorm.body(ctx, rest, r, view);
+  Worms.body(ctx, rest, r, view, d.snake.look);
   BlackWorm.shade(ctx, d.segs[0].x, d.segs[0].y, r * 1.55);
 }
 
@@ -2091,7 +2095,7 @@ function updateBoard() {
   for (const s of snakes) {
     const me = s === player;
     if ((isHidden(s) || isBuried(player)) && !me) continue;    // unter der Erde siehst du niemanden
-    mapCtx.fillStyle = me ? '#3dff7a' : ELEMENTS[s.element].ui || s.color;
+    mapCtx.fillStyle = me ? '#3dff7a' : ELEMENTS[s.look].ui || s.color;
     mapCtx.beginPath();
     mapCtx.arc(c + s.head.x * k, c + s.head.y * k, me ? 5 : 1.5 + s.radius * 0.06, 0, TAU);
     mapCtx.fill();
@@ -2155,6 +2159,7 @@ function buildWorld() {
   if (winner) player.kills = winner.kills;
   if (keep) {
     player.abilities = keep.abilities;
+    player.skin = keep.skin;
     player.eaten = keep.eaten;
     player.limit = keep.limit * bigger;           // ein abgetrennter Körper bleibt so kurz, wie er war
     player.segs.length = Math.min(player.segs.length, player.segCount);
