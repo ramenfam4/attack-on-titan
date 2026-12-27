@@ -5,14 +5,22 @@
 const EVENTS = {
   classic: {
     name: 'Klassisch', icon: '🐐', text: 'Besiege den Bauern für neue Fähigkeiten. Nach einem Sieg behältst du sie und deine Größe.',
-    worms: 18, worldRadius: 2600, food: 900, farmer: true, map: 'Normale Map',
+    worms: 18, worldRadius: 2600, food: 900, farmer: true, goat: true, map: 'Normale Map',
     keepOnWin: true,      // nach einem Sieg bleiben Fähigkeit und Größe erhalten
     enemyGrowth: 0.2,     // Gegner werden pro Runde um 20 % größer und etwas klüger
   },
   showdown: {
     name: 'Showdown', icon: '⚔️', text: 'Kein Bauer, dafür mehr Gegner und mehr Platz. Der Letzte gewinnt!',
-    worms: 30, worldRadius: 3700, food: 1800, farmer: false, map: 'Große Map',
+    worms: 30, worldRadius: 3700, food: 1800, farmer: false, goat: true, map: 'Große Map',
     enemyGrowth: 0.08,
+  },
+  infinity: {
+    name: 'Infinity', icon: '♾️', text: 'Du gegen 49 Gegner. Jeder Sieg macht dich 20 % größer und bringt dir eine neue Fähigkeit!',
+    worms: 50, worldRadius: 4800, food: 3000, farmer: false, goat: false, map: 'Riesige Map',
+    keepOnWin: true,
+    winGrowth: 0.2,       // nach einem Sieg startet man die nächste Runde um 20 % größer
+    winAbility: true,     // und bekommt eine zufällige Fähigkeit dazu
+    enemyGrowth: 0.2,
   },
 };
 
@@ -120,7 +128,8 @@ const FOOD_COLORS = ['#ff5d6c', '#4fa3ff', '#4be08a', '#c77dff', '#ff9f43', '#2f
 const BOT_NAMES = ['Schlangi', 'Noodle', 'Zischer', 'Kobra Kai', 'Wurmi', 'Python', 'Slinky', 'Viper',
   'Nagini', 'Spaghetti', 'Mamba', 'Anakonda', 'Kringel', 'Turbo', 'Natter', 'Sssam', 'Blitz', 'Boa',
   'Gummiwurm', 'Rassel', 'Danger Noodle', 'Zorro', 'Kaa', 'Lasso', 'Schnürsenkel', 'Otto',
-  'Zappel', 'Ringelchen', 'Medusa', 'Schlingel', 'Basilisk', 'Fluffy', 'Hydra', 'Bandnudel', 'Kroko', 'Züngler'];
+  'Zappel', 'Ringelchen', 'Schleicher', 'Makkaroni', 'Taipan', 'Kreuzotter', 'Zischa', 'Wirbel', 'Tagliatelle', 'Drako', 'Knäuel', 'Sidewinder',
+  'Lindwurm', 'Pünktchen', 'Schnellzunge', 'Rasputin', 'Kobold', 'Glibber', 'Medusa', 'Schlingel', 'Basilisk', 'Fluffy', 'Hydra', 'Bandnudel', 'Kroko', 'Züngler'];
 
 /* ================== Hilfen ================== */
 const $ = id => document.getElementById(id);
@@ -1149,6 +1158,7 @@ function updateFarmer(dt) {
 
 /* ================== Spielschritt ================== */
 function updateGoat(dt) {
+  if (!EVENTS[mode].goat) return;
   for (const s of snakes) {
     if (s.goat > 0) {
       s.goat = Math.max(0, s.goat - dt);
@@ -2060,20 +2070,24 @@ const recordKey = (what, id = mode) => id === 'classic' ? `goated-${what}` : `go
 
 function selectEvent(id) {
   mode = EVENTS[id] ? id : 'classic';
-  const { worms, worldRadius, food, farmer: hasFarmer } = EVENTS[mode];
+  const { worms, worldRadius, food, farmer: hasFarmer, goat } = EVENTS[mode];
   Object.assign(CFG, { worms, worldRadius, food });
   farmer = null;
   farmerTimer = hasFarmer ? CFG.farmerFirst : Infinity;
   round = 1;
   store.set('goated-event', mode);
   $('farmer').classList.toggle('hidden', !hasFarmer);
+  for (const id of ['goatLabel', 'goatBar']) $(id).classList.toggle('hidden', !goat);
   for (const card of $('events').children) card.setAttribute('aria-pressed', card.dataset.event === mode);
   buildWorld();                        // Hintergrund der Lobby
 }
 
+let reward = null;                     // neue Fähigkeit für den letzten Sieg
 function buildWorld() {
   const winner = player && round > 1 ? player : null;           // ab Runde 2 hat der Spieler gerade gewonnen
   const keep = winner && EVENTS[mode].keepOnWin ? winner : null;
+  const { winGrowth = 0, winAbility } = EVENTS[mode], bigger = 1 + winGrowth;
+  reward = null;
   snakes = [];
   foods = [];
   particles = [];
@@ -2087,13 +2101,14 @@ function buildWorld() {
   FX.clear();
   let pos = randomPoint(CFG.worldRadius * 0.7);
   while (farmer && dist2(pos, farmer) < 900 ** 2) pos = randomPoint(CFG.worldRadius * 0.7);
-  player = new Snake(playerName, keep ? keep.element : pick(Object.keys(ELEMENTS)), pos, keep ? keep.mass : CFG.startMass);
+  player = new Snake(playerName, keep ? keep.element : pick(Object.keys(ELEMENTS)), pos, keep ? keep.mass * bigger : CFG.startMass);
   if (winner) player.kills = winner.kills;
   if (keep) {
     player.abilities = keep.abilities;
     player.eaten = keep.eaten;
-    player.limit = keep.limit;                    // ein abgetrennter Körper bleibt so kurz, wie er war
+    player.limit = keep.limit * bigger;           // ein abgetrennter Körper bleibt so kurz, wie er war
     player.segs.length = Math.min(player.segs.length, player.segCount);
+    if (winAbility) reward = giveAbility(player);
   }
   snakes.push(player);
   while (snakes.length < CFG.worms) spawnBot();
@@ -2115,7 +2130,12 @@ function startRound() {
   input.y = Math.sin(player.angle);
   state = 'play';
   const el = ELEMENTS[player.element];
-  showBanner('roundBanner', `Runde ${round} · ${el.icon} ${el.name}${enemyBonus() ? `\nGegner +${Math.round(enemyBonus() * 100)} % größer` : ''}`);
+  const { winGrowth } = EVENTS[mode], lines = [`Runde ${round} · ${el.icon} ${el.name}`];
+  if (round > 1 && winGrowth) lines.push(`Du bist ${Math.round(winGrowth * 100)} % größer!`);
+  if (reward) lines.push(`Neu: ${reward.icon} ${reward.name} (${TOUCH ? 'antippen' : 'Mausrad'})`);
+  if (enemyBonus()) lines.push(`Gegner +${Math.round(enemyBonus() * 100)} % größer`);
+  $('roundBanner').classList.toggle('long', lines.length > 2);     // sonst verdeckt der Text den Wurm
+  showBanner('roundBanner', lines.join('\n'));
   updateBoard();
   if (unfocused) setPause(true);
 }
@@ -2198,7 +2218,7 @@ function buildEventCards() {
     add('icon', e.icon);
     add('title', e.name);
     add('text', e.text);
-    add('facts', `👥 ${e.worms} Spieler\n🗺️ ${e.map}\n👨‍🌾 ${e.farmer ? 'Mit Bauer' : 'Ohne Bauer'}`);
+    add('facts', `👥 ${e.worms} Spieler\n🗺️ ${e.map}\n👨‍🌾 ${e.farmer ? 'Mit Bauer' : 'Ohne Bauer'}\n🐐 ${e.goat ? 'Mit GOATED' : 'Ohne GOATED'}`);
     add('record', '');
     card.addEventListener('click', () => {
       if (id !== mode) {

@@ -95,6 +95,7 @@ html, body {
 }
 #roundBanner { top: 26%; white-space: pre-line; font-size: clamp(30px, 6vw, 72px); color: #fff; text-shadow: 0 4px 0 #1b2c66, 0 0 30px #5b8cff; }
 #roundBanner.show { animation-duration: 2.6s; }
+#roundBanner.long { top: 13%; font-size: clamp(20px, 3.2vw, 38px); line-height: 1.35; }
 #farmerBanner { top: 40%; white-space: pre-line; font-size: clamp(26px, 5vw, 58px); color: #ff5a64; text-shadow: 0 4px 0 #5a0c14, 0 0 30px #ff2030; }
 #farmerBanner.show { animation-duration: 2.6s; }
 .banner.show { animation: pop 1.5s ease-out; }
@@ -124,9 +125,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ffd84a; outline-
 .help { margin-top: 18px; list-style: none; text-align: left; font-size: 14px; line-height: 1.45; color: #bdc7e6; }
 .help li { margin-top: 6px; }
 /* ---------- Lobby ---------- */
-.lobby { width: min(600px, 100%); }
+.lobby { width: min(780px, 100%); }
 .lobby h2 { margin: 18px 0 10px; font-size: 17px; color: #bdc7e6; }
-#events { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px; }
+#events { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .event {
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 14px;
   border: 3px solid #3a4770; border-radius: 14px; background: #0f1527; color: #eef2ff;
