@@ -14,7 +14,7 @@ function initAudio() {
 
 function useAudio(ctx) {
   audio = ctx;
-  const out = ctx.createGain(), limiter = ctx.createDynamicsCompressor(), hall = ctx.createConvolver();
+  const out = ctx.createGain(), limiter = ctx.createDynamicsCompressor(), hall = ctx.createConvolver(), plain = ctx.createGain();
   out.gain.value = muted ? 0 : VOLUME;
   limiter.threshold.value = -12;
   limiter.knee.value = 8;
@@ -22,6 +22,8 @@ function useAudio(ctx) {
   limiter.attack.value = 0.002;
   limiter.release.value = 0.15;
   out.connect(limiter).connect(ctx.destination);
+  plain.gain.value = muted ? 0 : 1;
+  plain.connect(ctx.destination);
 
   const rate = ctx.sampleRate, echo = ctx.createBuffer(2, Math.floor(rate * 1.3), rate), hiss = ctx.createBuffer(1, rate * 2, rate);
   for (let c = 0; c < 2; c++) {
@@ -32,12 +34,14 @@ function useAudio(ctx) {
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   hall.buffer = echo;
   hall.connect(out);
-  mixer = { out, hall, hiss };
+  mixer = { out, hall, hiss, plain };
 }
 
 function toggleMute() {
   muted = !muted;
-  if (mixer) mixer.out.gain.setTargetAtTime(muted ? 0 : VOLUME, audio.currentTime, 0.015);     // auch laufende Töne verstummen
+  if (!mixer) return;                                                  // auch laufende Töne verstummen
+  mixer.out.gain.setTargetAtTime(muted ? 0 : VOLUME, audio.currentTime, 0.015);
+  mixer.plain.gain.setTargetAtTime(muted ? 0 : 1, audio.currentTime, 0.015);
 }
 
 /* Lautstärke: in "attack" Sekunden auf vol, dann bis zum Ende (len) ausklingen. hold = Anteil, der voll stehen bleibt */
@@ -101,6 +105,32 @@ function bell(f, len, vol, at = 0, wet = 0.3, parts = [1, 2.01, 2.98, 4.2]) {
 const punch = (f, len, vol, at = 0) => tone({ f, to: f * 0.3, glide: len * 0.6, len, vol, at });
 const semis = n => 2 ** (n / 12);
 const vary = (amount = 0.04) => 1 + (Math.random() * 2 - 1) * amount;
+
+/* Die ursprünglichen, schlichten Töne, ohne Hall und Begrenzer. Der pinke Wurm behält sie auf Wunsch */
+function beep(from, to, len, vol, type, delay = 0) {
+  const t = audio.currentTime + delay, osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, t);
+  osc.frequency.exponentialRampToValueAtTime(to, t + len);
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  osc.connect(gain).connect(mixer.plain);
+  osc.start(t);
+  osc.stop(t + len);
+}
+function hiss(from, to, len, vol, type = 'lowpass') {
+  const t = audio.currentTime, src = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+  src.buffer = mixer.hiss;
+  filter.type = type;
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(to, t + len);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.05, len / 4));
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(filter).connect(gain).connect(mixer.plain);
+  src.start(t, Math.random());
+  src.stop(t + len);
+}
 
 /* ---------- Serien: schnelles Fressen und schnelle Kills klingen immer höher ---------- */
 const EAT_NOTES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
@@ -207,11 +237,6 @@ const SOUNDS = {
     noise({ f: 650, to: 60, len: 0.4, vol: 0.45 });
     noise({ f: 2200, to: 700, len: 0.3, vol: 0.06, type: 'bandpass', at: 0.1 });     // rieselnde Erde
   },
-  bite() {
-    noise({ f: 4200 * vary(0.15), to: 700, len: 0.05, vol: 0.45 });
-    noise({ f: 1900, to: 400, len: 0.09, vol: 0.4, type: 'bandpass', q: 2, at: 0.045 });
-    punch(210 * vary(0.1), 0.12, 0.35);
-  },
   clang() {
     bell(740 * vary(0.05), 0.6, 0.15, 0, 0.3, [1, 1.52, 2.76, 4.1, 5.4]);
     noise({ f: 5200, len: 0.03, vol: 0.2, type: 'highpass' });
@@ -254,11 +279,6 @@ const SOUNDS = {
     [880, 1109, 1319].forEach((f, i) => tone({ f, to: f * 0.42, len: 0.75, vol: 0.06, at: i * 0.05, attack: 0.08, wobble: [6, 14], wet: 0.7 }));
     noise({ f: 4200, to: 600, len: 0.7, vol: 0.1, type: 'bandpass', attack: 0.15, wet: 0.4 });
   },
-  maul() {
-    [58, 61.5, 87].forEach(f => tone({ f: f * 1.7, to: f, glide: 0.5, len: 1.15, vol: 0.17, type: 'sawtooth', attack: 0.07, hold: 0.45, lp: 1300, lpTo: 260, wobble: [27, 11], wet: 0.25 }));
-    noise({ f: 380, to: 900, len: 0.95, vol: 0.38, type: 'bandpass', q: 1.4, attack: 0.1 });
-    noise({ f: 2600, to: 500, len: 0.12, vol: 0.3, at: 0.02 });
-  },
   dig() {
     for (let i = 0; i < 4; i++) noise({ f: 1100 * vary(0.25) / (1 + i * 0.35), to: 200, len: 0.16, vol: 0.4, at: i * 0.12 });       // Schaufeln, immer dumpfer
     noise({ f: 420, to: 70, len: 1.2, vol: 0.45, at: 0.15 });
@@ -284,22 +304,28 @@ const SOUNDS = {
     tone({ f: 700, len: 0.05, vol: 0.12, type: 'triangle' });
     tone({ f: 1050, len: 0.09, vol: 0.12, type: 'triangle', at: 0.05, wet: 0.2 });
   },
-  warn() {
-    tone({ f: 880, len: 0.09, vol: 0.14, type: 'square', lp: 2600 });
-    punch(120, 0.12, 0.25);
+
+  /* ----- Supermaul (pink): die alten Töne für Brüllen, Zubeißen, Vorwarnung und Ende ----- */
+  maul() {
+    beep(95, 48, 0.9, 0.14, 'sawtooth');
+    beep(101, 44, 0.9, 0.1, 'sawtooth');
+    hiss(260, 900, 0.8, 0.3, 'bandpass');
+    beep(620, 180, 0.5, 0.03, 'sawtooth', 0.1);
   },
-  maulEnd() {
-    tone({ f: 260, to: 75, len: 0.4, vol: 0.22, type: 'sawtooth', lp: 1200, lpTo: 200 });
-    noise({ f: 1500, to: 250, len: 0.12, vol: 0.35, at: 0.03 });
+  bite() {
+    hiss(3200, 500, 0.09, 0.28);
+    beep(170, 70, 0.08, 0.1, 'triangle');
   },
+  warn() { beep(1150, 1050, 0.09, 0.1, 'square'); },
+  maulEnd() { beep(420, 130, 0.25, 0.1, 'triangle'); },
 };
 
 /* Gleiche Töne dürfen nicht übereinander liegen, sonst wird es bei 50 Würmern nur laut (Mindestabstand in Sekunden) */
 const SOUND_GAP = { eat: 0.045, kill: 0.05, splat: 0.07, boom: 0.09, thud: 0.09, bite: 0.08, clang: 0.12, cut: 0.08, danger: 0.4 };
 /* Feinabgleich, damit kein Ton heraussticht oder untergeht (ohne Eintrag: 1) */
 const SOUND_LEVEL = {
-  zoneTick: 1.3, cut: 1.3, warn: 1.2, splat: 1.2, bite: 1.1, zonePulse: 1.1,
-  eat: 0.85, farmer: 0.9, zoneEnd: 0.8, zap: 0.85, clang: 0.8, erupt: 0.75, ghost: 0.75, goat: 0.7, maul: 0.7, iron: 0.65, heal: 0.6, win: 0.6,
+  zoneTick: 1.3, cut: 1.3, splat: 1.2, zonePulse: 1.1,
+  eat: 0.85, farmer: 0.9, zoneEnd: 0.8, zap: 0.85, clang: 0.8, erupt: 0.75, ghost: 0.75, goat: 0.7, iron: 0.65, heal: 0.6, win: 0.6,
 };
 const lastPlayed = {};
 const sfx = {};
