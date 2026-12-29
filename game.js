@@ -154,78 +154,6 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* egal */ } },
 };
 
-/* ================== Ton ================== */
-let audio = null, muted = false;
-function initAudio() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!audio && AC) audio = new AC();
-  if (audio && audio.state === 'suspended') audio.resume();
-}
-function beep(from, to, len, vol = 0.08, type = 'sine', delay = 0) {
-  if (!audio || muted) return;
-  const t = audio.currentTime + delay, osc = audio.createOscillator(), gain = audio.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(from, t);
-  osc.frequency.exponentialRampToValueAtTime(to, t + len);
-  gain.gain.setValueAtTime(vol, t);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  osc.connect(gain).connect(audio.destination);
-  osc.start(t);
-  osc.stop(t + len);
-}
-// Gefiltertes Rauschen klingt wie Feuer, Wind oder Donner
-let noiseBuffer = null;
-function hiss(from, to, len, vol, delay = 0, type = 'lowpass') {
-  if (!audio || muted) return;
-  if (!noiseBuffer) {
-    noiseBuffer = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  }
-  const t = audio.currentTime + delay, src = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
-  src.buffer = noiseBuffer;
-  filter.type = type;
-  filter.frequency.setValueAtTime(from, t);
-  filter.frequency.exponentialRampToValueAtTime(to, t + len);
-  gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.05, len / 4));
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  src.connect(filter).connect(gain).connect(audio.destination);
-  src.start(t, Math.random());
-  src.stop(t + len);
-}
-const sfx = {
-  eat: () => beep(500, 800, 0.06, 0.025),
-  kill: () => { beep(200, 700, 0.15, 0.1, 'square'); beep(700, 1100, 0.12, 0.07, 'square', 0.1); },
-  goat: () => [392, 523, 659, 784].forEach((f, i) => beep(f, f * 1.02, 0.22, 0.09, 'sawtooth', i * 0.09)),
-  goatEnd: () => beep(600, 200, 0.35, 0.07, 'triangle'),
-  danger: () => beep(180, 320, 0.3, 0.05, 'sawtooth'),
-  zone: () => { [220, 165, 220, 165].forEach((f, i) => beep(f, f, 0.32, 0.1, 'sawtooth', i * 0.36)); hiss(90, 400, 1.6, 0.3); },
-  farmer: () => [196, 185, 196, 147].forEach((f, i) => beep(f, f, 0.25, 0.1, 'square', i * 0.2)),
-  splat: () => { hiss(1400, 200, 0.16, 0.22); beep(110, 45, 0.14, 0.12, 'sine'); },
-  boom: () => { hiss(1800, 70, 0.7, 0.35); beep(80, 35, 0.4, 0.16, 'sine'); },
-  thud: () => { hiss(500, 60, 0.5, 0.4); beep(65, 32, 0.35, 0.2, 'sine'); },
-  fire: () => { hiss(300, 1600, 0.25, 0.22); hiss(1500, 250, 0.6, 0.16, 0.2); },
-  zap: () => { hiss(7000, 2500, 0.12, 0.3, 0, 'highpass'); hiss(900, 60, 1.3, 0.3, 0.06); },
-  wind: () => { hiss(350, 1300, 0.45, 0.3, 0, 'bandpass'); hiss(1300, 250, 0.9, 0.22, 0.35, 'bandpass'); },
-  earth: () => hiss(160, 60, 1.2, 0.5),
-  iron: () => { beep(320, 300, 0.4, 0.09, 'square'); beep(860, 840, 0.5, 0.05, 'triangle', 0.03); },
-  ghost: () => { beep(900, 220, 0.5, 0.06, 'sine'); beep(1350, 330, 0.5, 0.03, 'sine', 0.06); },
-  maul: () => { beep(95, 48, 0.9, 0.14, 'sawtooth'); beep(101, 44, 0.9, 0.1, 'sawtooth'); hiss(260, 900, 0.8, 0.3, 0, 'bandpass'); beep(620, 180, 0.5, 0.03, 'sawtooth', 0.1); },
-  dig: () => { hiss(700, 120, 0.8, 0.4); hiss(300, 90, 1.1, 0.3, 0.3); },
-  erupt: () => { hiss(1200, 50, 1.1, 0.5); beep(70, 28, 0.7, 0.25, 'sine'); },
-  warp: () => { beep(240, 1500, 0.22, 0.07, 'sine'); beep(1700, 320, 0.32, 0.05, 'triangle', 0.14); hiss(900, 5200, 0.3, 0.1, 0, 'bandpass'); },
-  heal: () => { [440, 554, 659, 880].forEach((f, i) => beep(f, f * 1.01, 0.5, 0.05, 'sine', i * 0.11)); hiss(500, 2600, 0.8, 0.05, 0, 'bandpass'); },
-  swap: () => beep(620, 880, 0.07, 0.06, 'triangle'),
-  warn: () => beep(1150, 1050, 0.09, 0.1, 'square'),
-  maulEnd: () => beep(420, 130, 0.25, 0.1, 'triangle'),
-  bite: () => { hiss(3200, 500, 0.09, 0.28); beep(170, 70, 0.08, 0.1, 'triangle'); },
-  clang: () => beep(1250, 1100, 0.18, 0.07, 'triangle'),
-  cut: () => beep(900, 150, 0.15, 0.08, 'square'),
-  win: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, f, 0.25, 0.09, 'square', i * 0.12)),
-  die: () => beep(400, 50, 0.7, 0.12, 'sawtooth'),
-};
-
 /* ================== Spielzustand ================== */
 let state = 'menu';           // menu | play | pause | won | dead
 let snakes = [], foods = [], particles = [];
@@ -1264,14 +1192,26 @@ function collide() {
 /* ---------- Map zieht sich zusammen ---------- */
 let roundTime = 0;            // Sekunden seit Rundenbeginn
 const isShrinking = () => { const z = EVENTS[mode].shrink; return !!z && roundTime >= z.after && roundTime < z.after + z.time; };
+/* Countdown davor, Horn zum Start, dann Herzschlag (am Ende doppelt so schnell) und ein Schlag, wenn die Map klein ist */
+function zoneSounds(before, z) {
+  const end = z.after + z.time, now = roundTime, left = Math.ceil(z.after - now);
+  if (left > 0) {
+    if (left <= 5 && left !== Math.ceil(z.after - before)) sfx.zoneTick(left);
+  } else if (before < z.after) sfx.zone();
+  else if (now < end) {
+    const beat = end - now < 15 ? 2.5 : 5;
+    if (Math.floor((now - z.after) / beat) !== Math.floor((before - z.after) / beat)) sfx.zonePulse();
+  } else if (before < end) sfx.zoneEnd();
+}
+
 function updateZone(dt) {
   const event = EVENTS[mode], z = event.shrink;
   if (!z || state === 'won') return;
   const before = roundTime;
   roundTime += dt;
+  if (state === 'play') zoneSounds(before, z);
   if (roundTime < z.after) return;
   if (before < z.after && state === 'play') {
-    sfx.zone();
     showBanner('farmerBanner', '⚠️ Die Map zieht sich zusammen!');
   }
   CFG.worldRadius = event.worldRadius + (z.to - event.worldRadius) * Math.min(1, (roundTime - z.after) / z.time);
@@ -1291,7 +1231,7 @@ function eatFood(dt) {
       if (d < r + f.size) {
         f.eaten = true;
         s.grow(f.value);
-        if (s === player) sfx.eat();
+        if (s === player) sfx.eat(f.value);
       } else if (d < pull) {
         const step = Math.min(d, 420 * dt);
         f.x += dx / d * step;
@@ -2355,7 +2295,7 @@ addEventListener('keydown', e => {
     if (e.key === 'Enter') startGame();
     return;
   }
-  if (e.code === 'KeyM' && !e.repeat) muted = !muted;
+  if (e.code === 'KeyM' && !e.repeat) toggleMute();
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) setPause(state === 'play');
   if (state === 'play') {
     input.keys.add(e.code);
