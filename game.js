@@ -24,6 +24,15 @@ const EVENTS = {
     keepLook: true,       // der Wurm sieht immer aus wie am Anfang, egal welche Fähigkeit gewählt ist
     enemyGrowth: 0.2,
   },
+  sumo: {
+    name: 'Sumo', icon: '🥋', text: 'Alle sind blau und gleich groß. Puste die anderen mit deinem Windstoß in die Schlucht!',
+    worms: 16, worldRadius: 1300, food: 0, farmer: false, goat: false, map: 'Mittlere Map',
+    sumo: true,           // Pokéball-Arena über einer Schlucht: Nur wer hinausgeweht wird, fällt hinunter
+    element: 'wind',      // alle haben diese Fähigkeit
+    cooldown: 2,          // Sekunden Nachladezeit, für dich und die Gegner
+    size: 20,             // alle beginnen jede Runde gleich groß, Boosten kostet nichts
+    enemyGrowth: 0.1,     // Gegner werden hier nur klüger, nicht größer
+  },
 };
 
 /* ================== Einstellungen (hier kannst du alles anpassen) ================== */
@@ -164,6 +173,7 @@ let time = 0, cycle = 0, deadTimer = 0;
 let farmer = null, farmerTimer = 0, veggies = [];
 let deathText = '', place = 1;
 const input = { x: 1, y: 0, keys: new Set(), mouseBoost: false, btnBoost: false };
+let falls = [];                // Würmer, die gerade in die Schlucht stürzen (Sumo)
 const camera = { x: 0, y: 0, zoom: 1, shake: 0, glideX: 0, glideY: 0 };
 
 const isRunning = () => state === 'play' || state === 'won' || state === 'dead';
@@ -182,7 +192,7 @@ const canUse = s => s.alive && s.cool <= 0 && !isBuried(s) && !(TIMED.includes(s
 
 /* ================== Schlangen ================== */
 class Snake {
-  constructor(name, element, pos, mass) {
+  constructor(name, element, pos, mass, angle = rand(0, TAU)) {
     this.name = name;
     this.element = element;      // gewählte Fähigkeit
     this.skin = element;         // Aussehen am Anfang
@@ -209,6 +219,7 @@ class Snake {
     this.pushX = this.pushY = 0; // Windstoß
     this.pusher = null;
     this.pushTimer = 0;
+    this.airborne = false;       // Sumo: fliegt gerade über andere hinweg
     this.limit = Infinity;       // Längengrenze nach einem Treffer am Körper
     this.mass = mass;
     this.eaten = mass;           // alles bisher Gegessene, Boosten verringert es nicht
@@ -220,7 +231,7 @@ class Snake {
     this.courage = rand(0.5, 1);
     this.care = rand(0.55, 1);     // wie weit ein Gegner vorausschaut
     this.reflex = rand(0.1, 0.7);  // wie früh ein Gegner auf Einschlagflächen reagiert
-    this.angle = this.target = rand(0, TAU);
+    this.angle = this.target = angle;
     this.alive = true;
     this.boosting = false;
     this.shield = CFG.spawnShield;
@@ -294,8 +305,8 @@ class Snake {
     h.x += Math.cos(this.angle) * speed * dt;
     h.y += Math.sin(this.angle) * speed * dt;
 
-    // Boost kostet Masse und lässt Futter fallen (im GOATED-Modus gratis)
-    if (boosting && !goated) {
+    // Boost kostet Masse und lässt Futter fallen (im GOATED-Modus und im Sumo gratis)
+    if (boosting && !goated && !EVENTS[mode].size) {
       this.dropTimer += dt;
       if (this.dropTimer > 0.15) {
         this.dropTimer = 0;
@@ -333,6 +344,7 @@ class Snake {
 }
 
 function addFood(x, y, value, color) {
+  if (EVENTS[mode].sumo) return;       // dort gibt es kein Futter, auch nicht von besiegten Würmern
   if (color === ELEMENTS.dig.color) color = null;      // schwarzes Futter wäre unsichtbar
   foods.push({ x, y, value, color: color || pick(FOOD_COLORS), size: 4 + Math.min(9, Math.sqrt(value) * 2.2), phase: rand(0, TAU) });
 }
@@ -340,26 +352,36 @@ function addFood(x, y, value, color) {
 // Zuwachs der Gegner: 0 in Runde 1, danach jede Runde etwas mehr
 const enemyBonus = () => Math.min(round - 1, CFG.enemyMaxRounds) * EVENTS[mode].enemyGrowth;
 // Gegner warten anfangs länger auf ihre Fähigkeit als du, später genauso lang
-const enemyCooldown = () => Math.max(1, CFG.botCooldown - enemyBonus() * 0.4);
+const enemyCooldown = () => EVENTS[mode].cooldown ? 1 : Math.max(1, CFG.botCooldown - enemyBonus() * 0.4);
+
+// Sumo: Alle starten im Kreis mit gleichem Abstand und Blick zur Mitte
+let ringTurn = 0;
+function ringPlace(i) {
+  const a = ringTurn + i / CFG.worms * TAU, d = CFG.worldRadius * 0.5;
+  return { x: Math.cos(a) * d, y: Math.sin(a) * d, angle: a + Math.PI };
+}
 
 function spawnBot() {
+  const { sumo, element, size } = EVENTS[mode];
   // möglichst weit weg vom Spieler auftauchen
   let pos = randomPoint(CFG.worldRadius * 0.85);
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 20 && !sumo; i++) {
     const clear = snakes.every(s => dist2(s.head, pos) > 350 ** 2);
     if (clear && (!player || (dist2(player.head, pos) > 900 ** 2 && player.segs.every(p => dist2(p, pos) > 450 ** 2)))) break;
     pos = randomPoint(CFG.worldRadius * 0.85);
   }
+  if (sumo) pos = ringPlace(snakes.length);
   const used = new Set(snakes.map(s => s.name));
   const free = BOT_NAMES.filter(n => !used.has(n));
   const bonus = enemyBonus();
-  const mass = (Math.random() < 0.2 ? rand(150, 450) : rand(15, 100)) * (1 + bonus);
-  snakes.push(new Snake(pick(free.length ? free : BOT_NAMES), pick(Object.keys(ELEMENTS)), pos, mass));
+  const mass = size || (Math.random() < 0.2 ? rand(150, 450) : rand(15, 100)) * (1 + bonus);
+  snakes.push(new Snake(pick(free.length ? free : BOT_NAMES), element || pick(Object.keys(ELEMENTS)), pos, mass, pos.angle));
   const bot = snakes[snakes.length - 1];
-  bot.cool = rand(3, 8);
+  bot.cool = sumo ? rand(2, 4) : rand(3, 8);
   bot.care = Math.min(1, bot.care + bonus * 0.15);        // schaut weiter voraus
   bot.reflex = Math.min(0.9, bot.reflex + bonus * 0.15);  // weicht Einschlägen früher aus
   bot.courage = Math.min(1, bot.courage + bonus * 0.15);  // jagt häufiger
+  if (sumo) bot.care = Math.max(0.85, bot.care);          // hier zählt der Windstoß, nicht das Rammen
 }
 
 function burst(x, y, color, n, power = 220) {
@@ -369,12 +391,12 @@ function burst(x, y, color, n, power = 220) {
   }
 }
 
-function kill(snake, killer, devoured, cause) {
+function kill(snake, killer, devoured, cause, falling = false) {
   if (!snake.alive) return;
   snake.alive = false;
   if (killer) killer.kills++;
 
-  snake.segs.forEach((s, i) => { if (i % 4 === 0) burst(s.x, s.y, devoured ? '#ffd84a' : snake.color, 3); });
+  if (!falling) snake.segs.forEach((s, i) => { if (i % 4 === 0) burst(s.x, s.y, devoured ? '#ffd84a' : snake.color, 3); });
   if (devoured) {
     killer.grow(snake.mass);      // GOATED: die ganze Schlange wird auf einmal verschluckt
   } else {
@@ -386,17 +408,58 @@ function kill(snake, killer, devoured, cause) {
   }
 
   if (snake === player) {
-    sfx.die();
+    sfx[falling ? 'fall' : 'die']();
     place = snakes.filter(s => s.alive).length + 1;
     deathText = cause || (devoured ? `${killer.name} war GOATED und hat dich verschluckt!`
       : killer ? `${killer.name} hat dich erwischt!` : 'Du bist gegen den Rand gekracht!');
     camera.shake = 20;
     state = 'dead';
-    deadTimer = 1.2;
+    deadTimer = falling ? 2.3 : 1.2;     // erst fällt er noch in die Tiefe
   } else if (killer === player) {
     sfx.kill();
     camera.shake = Math.max(camera.shake, 9);
   }
+}
+
+/* ---------- Sumo: Sturz in die Schlucht ---------- */
+// Nur ein Windstoß nach außen trägt einen Wurm über die Kante, von allein kann niemand hinunterfallen
+function blownOut(s, d) {
+  return s.pushTimer > 0 && !isSafe(s) && (s.pushX * s.head.x + s.pushY * s.head.y) / d > 60;
+}
+
+// Weggeweht fliegt ein Wurm über andere hinweg, bis er wieder freien Boden unter sich hat
+function isFlying(s) {
+  if (s.airborne && Math.hypot(s.pushX, s.pushY) < 120) {
+    s.airborne = snakes.some(o => o !== s && o.alive && (touches(s.head, s.radius, o) || touches(o.head, o.radius, s)));
+  }
+  return s.airborne;
+}
+
+function fallOff(s) {
+  const push = Math.hypot(s.pushX, s.pushY), v = 560;       // an der Kante bremst er ab und kippt
+  falls.push({ segs: s.segs, r: s.radius, look: s.look, angle: s.angle, seed: s.name.length, spin: pick([-1, 1]) * rand(1.5, 3),
+    vx: s.pushX / push * v, vy: s.pushY / push * v, slide: 0, drop: 0 });
+  if (s !== player && state === 'play' && dist2(s.head, player.head) < 900 ** 2) sfx.fall();
+  kill(s, s.pusher, false, `💨 ${s.pusher.name} hat dich in die Schlucht geweht!`, true);
+}
+
+// Erst rutscht der ganze Wurm über die Kante, dann stürzt er ab
+function updateFalls(dt) {
+  for (const f of falls) {
+    if (f.drop > 0) {
+      f.drop += dt;
+      f.vx *= Math.exp(-3 * dt);
+      f.vy *= Math.exp(-3 * dt);
+    } else {
+      f.slide += dt;
+      if (f.slide > 0.6 || f.segs.every(p => Math.hypot(p.x, p.y) > CFG.worldRadius + f.r)) f.drop = dt;
+    }
+    for (const p of f.segs) {
+      p.x += f.vx * dt;
+      p.y += f.vy * dt;
+    }
+  }
+  falls = falls.filter(f => f.drop < Sumo.DROP);
 }
 
 /* ================== Treffer und Fähigkeiten ================== */
@@ -662,7 +725,7 @@ function dropDirt(owner, x, y, delay) {
 function useAbility(s, aimAngle, distance) {
   if (!canUse(s)) return false;
   const h = s.head, el = ELEMENTS[s.element], damage = el.damage * powerOf(s), reach = reachOf(s);
-  s.coolMax = s.cool = el.cooldown * (s === player ? 1 : enemyCooldown());
+  s.coolMax = s.cool = (EVENTS[mode].cooldown || el.cooldown) * (s === player ? 1 : enemyCooldown());
 
   if (s.element === 'fire') {
     const c = Math.cos(aimAngle), n = Math.sin(aimAngle), r = (13 + s.radius * 0.35) * reach;
@@ -703,6 +766,7 @@ function useAbility(s, aimAngle, distance) {
       o.pushY = Math.sin(a) * force;
       o.pusher = s;
       o.pushTimer = 1.2;
+      o.airborne = !!EVENTS[mode].sumo;
     }
     if (farmer && dist2(farmerCenter(), h) < (radius + 60) ** 2) hurtFarmer(damage, s);
   } else {
@@ -789,6 +853,7 @@ function choosePrey(bot) {
 
 function botAbility(bot) {
   if (bot.cool > 0 || bot.shield > 0 || Math.random() > 0.2) return;
+  if (EVENTS[mode].sumo) return sumoWind(bot);
   const h = bot.head, el = bot.element;
   const inFront = (p, width) => Math.abs(angleDiff(headingTo(h, p), bot.angle)) < width;
   const boss = farmer && dist2(farmerCenter(), h) < 600 ** 2 ? farmerCenter() : null;
@@ -876,6 +941,47 @@ function avoidBodies(bot) {
   bot.target = choice;
 }
 
+/* ---------- Sumo: Gegner stellen sich zwischen Mitte und Opfer und pusten es nach außen ---------- */
+function sumoWind(bot) {
+  const h = bot.head;
+  for (const s of snakes) {
+    if (s === bot || !s.alive || untouchable(s)) continue;
+    const d = Math.sqrt(dist2(s.head, h));
+    if (d > CFG.windRadius) continue;
+    const a = headingTo(h, s.head), far = CFG.windForce / 3 * (1 - 0.4 * d / CFG.windRadius);
+    const out = Math.hypot(s.head.x + Math.cos(a) * far, s.head.y + Math.sin(a) * far) > CFG.worldRadius;
+    const outward = Math.cos(angleDiff(a, Math.atan2(s.head.y, s.head.x))) > 0.4;
+    // Sicherer Treffer, ein Stück weiter nach außen, oder jemand rückt ihm zu dicht auf die Pelle
+    if (out || Math.random() < (outward ? 0.7 : d < 180 ? 0.15 : 0)) return useAbility(bot);
+  }
+}
+
+function sumoTarget(bot, dt) {
+  const h = bot.head, far = Math.hypot(h.x, h.y), R = CFG.worldRadius;
+  const bold = snakes.length <= 6;     // zum Schluss gehen alle volles Risiko, sonst zieht sich die Runde
+  bot.huntTimer -= dt;
+  if (bot.huntTimer <= 0 || !bot.prey || !bot.prey.alive) {
+    // Lohnend ist, wer nah ist und nah am Abgrund steht
+    const worth = s => Math.sqrt(dist2(s.head, h)) - Math.hypot(s.head.x, s.head.y) * 0.6 + snakes.filter(o => o !== bot && o.prey === s).length * 250;
+    bot.prey = snakes.filter(s => s !== bot && s.alive).reduce((a, b) => !a || worth(b) < worth(a) ? b : a, null);
+    bot.huntTimer = rand(2, 5);
+  }
+  // Zu nah am Abgrund: zurück zur Mitte, mit Gegnern in der Nähe so schnell wie möglich
+  if (far > R - (bold ? 90 : 160) || (!bold && far > R * 0.7 && bot.cool > 0.5)) {
+    bot.target = headingTo(h, { x: 0, y: 0 }) + rand(-0.3, 0.3);
+    bot.boosting = !!nearest(bot, 550, () => true) && bot.care > 0.6;
+    return;
+  }
+  const p = bot.prey && bot.prey.head;
+  if (!p) {
+    bot.target = bot.angle + rand(-0.6, 0.6);
+    return;
+  }
+  const d = Math.hypot(p.x, p.y) || 1, inside = Math.min(d, 170);
+  bot.target = headingTo(h, { x: p.x - p.x / d * inside, y: p.y - p.y / d * inside }) + rand(-0.15, 0.15);
+  bot.boosting = dist2(p, h) > (bold ? 200 : 300) ** 2 && (bold || (bot.cool < 0.8 && Math.random() < bot.courage * 0.7));
+}
+
 function thinkBot(bot, dt) {
   chooseTarget(bot, dt);
   if (!isGoated(bot) && bot.maul <= 0 && !isBuried(bot)) avoidBodies(bot);   // GOATED und Supermaul fressen alles im Weg
@@ -884,6 +990,8 @@ function thinkBot(bot, dt) {
 function chooseTarget(bot, dt) {
   const h = bot.head, r = bot.radius;
   bot.boosting = false;
+
+  if (EVENTS[mode].sumo) return sumoTarget(bot, dt);
 
   // Unter der Erde: zum gemerkten Ziel graben und dem Rand fernbleiben
   if (isBuried(bot)) {
@@ -1167,7 +1275,13 @@ function collide() {
     if (!s.alive) continue;
     const h = s.head, d = Math.hypot(h.x, h.y), limit = CFG.worldRadius - s.radius;
     if (d > limit) {
-      if (isSafe(s)) {
+      const { sumo } = EVENTS[mode];
+      if (sumo && blownOut(s, d)) {
+        if (d > CFG.worldRadius) {
+          fallOff(s);
+          continue;
+        }
+      } else if (sumo || isSafe(s)) {      // im Sumo hält einen die Kante auf
         h.x *= limit / d;
         h.y *= limit / d;
       } else {
@@ -1176,14 +1290,15 @@ function collide() {
         continue;
       }
     }
-    if (isSafe(s) || s.maul > 0) continue;      // das Supermaul frisst sich durch Körper hindurch
+    if (isSafe(s) || isFlying(s) || s.maul > 0) continue;      // das Supermaul frisst sich durch Körper hindurch
     for (const o of snakes) {
-      if (o === s || !o.alive || untouchable(o)) continue;
+      if (o === s || !o.alive || untouchable(o) || o.airborne) continue;
       if (s.iron > 0 && isGoated(o)) continue;   // gegen normale Würmer hilft der Schild nicht
       if (touches(h, s.radius, o)) {
         // Kopf an Kopf: die größere Schlange gewinnt
         const headOn = dist2(h, o.head) < ((s.radius + o.radius) * 0.85) ** 2;
-        if (headOn && s.mass > o.mass && !isSafe(o)) kill(o, s, false);
+        const wins = s.mass > o.mass || (s.mass === o.mass && Math.random() < 0.5);     // gleich groß: Zufall
+        if (headOn && wins && !isSafe(o)) kill(o, s, false);
         else kill(s, o, false);
         if (!s.alive) break;
       }
@@ -1297,6 +1412,7 @@ function update(dt) {
   collide();
   updateAbilities(dt);
   updateFarmer(dt);
+  updateFalls(dt);
   maulSound(dt);
   snakes = snakes.filter(s => s.alive);
   eatFood(dt);
@@ -1364,6 +1480,7 @@ for (const c of [...FOOD_COLORS, ...Object.values(ELEMENTS).map(e => e.color)]) 
 }
 
 function drawBackground(view) {
+  if (EVENTS[mode].sumo) return Sumo.draw(ctx, view, CFG.worldRadius, falls);
   const size = 46, h = size * Math.sqrt(3) / 2;
   ctx.fillStyle = '#18213a';
   ctx.beginPath();
@@ -1476,7 +1593,7 @@ function drawSnake(s, view) {
   }
   ctx.restore();
 
-  ctx.fillStyle = !goated ? '#fff' : s === player ? '#ffd84a' : edible ? '#6dffa0' : '#ff6b75';
+  ctx.fillStyle = !goated ? (EVENTS[mode].sumo && s === player ? '#ffe04a' : '#fff') : s === player ? '#ffd84a' : edible ? '#6dffa0' : '#ff6b75';
   ctx.font = `bold ${13 + r * 0.25}px "Trebuchet MS", sans-serif`;
   ctx.textAlign = 'center';
   const label = (goated ? '🐐 ' : '') + ELEMENTS[s.element].icon + ' ' + s.name;
@@ -1906,6 +2023,8 @@ function drawSurface(view) {
   // Kleine zuerst, der Spieler liegt immer oben
   [...snakes].sort((a, b) => (a === player) - (b === player) || a.mass - b.mass).forEach(s => { if (!isBuried(s)) drawSnake(s, view); });
 
+  for (const f of falls) if (f.drop <= 0) Sumo.drawFall(ctx, f, view);      // rutscht gerade über die Kante
+
   for (const p of particles) {
     ctx.globalAlpha = Math.min(1, p.life * 2);
     ctx.fillStyle = p.color;
@@ -2031,14 +2150,15 @@ function updateHud() {
 }
 
 function updateBoard() {
-  const sorted = [...snakes].sort((a, b) => b.mass - a.mass);
+  const { sumo } = EVENTS[mode];       // dort sind alle gleich groß, also zählen die Kills
+  const sorted = [...snakes].sort((a, b) => sumo ? b.kills - a.kills : b.mass - a.mass);
   const rows = sorted.slice(0, 10).map((s, i) => [i + 1, s]);
   const rank = sorted.indexOf(player);
   if (rank >= 10) rows.push([rank + 1, player]);
   $('boardList').replaceChildren(...rows.map(([n, s]) => {
     const li = document.createElement('li');
     if (s === player) li.className = 'me';
-    for (const text of [n + '.', ELEMENTS[s.element].icon + ' ' + s.name, Math.floor(s.mass)]) {
+    for (const text of [n + '.', ELEMENTS[s.element].icon + ' ' + s.name, sumo ? `💀 ${s.kills}` : Math.floor(s.mass)]) {
       const span = document.createElement('span');
       span.textContent = text;
       li.append(span);
@@ -2054,6 +2174,15 @@ function updateBoard() {
   mapCtx.beginPath();
   mapCtx.arc(c, c, 67, 0, TAU);
   mapCtx.fill();
+  if (sumo) {
+    mapCtx.save();
+    mapCtx.translate(c, c);
+    mapCtx.globalAlpha = 0.75;
+    Sumo.ball(mapCtx, 66);
+    mapCtx.restore();
+    mapCtx.beginPath();
+    mapCtx.arc(c, c, 67, 0, TAU);
+  }
   if (CFG.worldRadius < EVENTS[mode].worldRadius) {     // verlorenes Gebiet rot
     mapCtx.arc(c, c, CFG.worldRadius * k, 0, TAU, true);
     mapCtx.fillStyle = '#a0182c90';
@@ -2121,11 +2250,17 @@ function buildWorld() {
   dives = [];
   portals = [];
   jumps = [];
+  falls = [];
   camera.glideX = camera.glideY = 0;
   FX.clear();
   let pos = randomPoint(CFG.worldRadius * 0.7);
   while (farmer && dist2(pos, farmer) < 900 ** 2) pos = randomPoint(CFG.worldRadius * 0.7);
-  player = new Snake(playerName, keep ? keep.element : pick(Object.keys(ELEMENTS)), pos, keep ? keep.mass * bigger : CFG.startMass);
+  const { sumo, element, size } = EVENTS[mode];
+  if (sumo) {
+    ringTurn = rand(0, TAU);
+    pos = ringPlace(0);
+  }
+  player = new Snake(playerName, keep ? keep.element : element || pick(Object.keys(ELEMENTS)), pos, keep ? keep.mass * bigger : size || CFG.startMass, pos.angle);
   if (winner) player.kills = winner.kills;
   if (keep) {
     player.abilities = keep.abilities;
@@ -2158,7 +2293,8 @@ function startRound() {
   const { winGrowth } = EVENTS[mode], lines = [`Runde ${round} · ${el.icon} ${el.name}`];
   if (round > 1 && winGrowth) lines.push(`Du bist ${Math.round(winGrowth * 100)} % größer!`);
   if (reward) lines.push(`Neu: ${reward.icon} ${reward.name} (${TOUCH ? 'antippen' : 'Mausrad'})`);
-  if (enemyBonus()) lines.push(`Gegner +${Math.round(enemyBonus() * 100)} % größer`);
+  if (EVENTS[mode].sumo) lines.push(round > 1 ? 'Die Gegner werden klüger!' : 'Puste alle in die Schlucht!');
+  else if (enemyBonus()) lines.push(`Gegner +${Math.round(enemyBonus() * 100)} % größer`);
   $('roundBanner').classList.toggle('long', lines.length > 2);     // sonst verdeckt der Text den Wurm
   showBanner('roundBanner', lines.join('\n'));
   updateBoard();
@@ -2195,7 +2331,7 @@ function saveRecords() {
 
 function showGameOver() {
   const isNew = saveRecords();
-  $('result').textContent = `${deathText}\n${EVENTS[mode].icon} ${EVENTS[mode].name} · Runde ${round} · Platz ${place} von ${CFG.worms}\nGröße: ${Math.floor(player.mass)} · Gegessen: ${Math.floor(player.eaten)} · Kills: ${player.kills}` +
+  $('result').textContent = `${deathText}\n${EVENTS[mode].icon} ${EVENTS[mode].name} · Runde ${round} · Platz ${place} von ${CFG.worms}\n${EVENTS[mode].sumo ? '' : `Größe: ${Math.floor(player.mass)} · Gegessen: ${Math.floor(player.eaten)} · `}Kills: ${player.kills}` +
     (isNew ? '\n🏆 Neuer Rekord!' : '');
   $('result').classList.remove('hidden');
   $('play').textContent = 'Nochmal spielen';
@@ -2224,7 +2360,7 @@ function showRecords() {
   for (const card of $('events').children) {
     const id = card.dataset.event, best = Number(store.get(recordKey('best', id))) || 0;
     card.querySelector('.record').textContent = best
-      ? `🏆 Runde ${Number(store.get(recordKey('round', id))) || 1} · Größe ${best}` : 'Noch kein Rekord';
+      ? `🏆 Runde ${Number(store.get(recordKey('round', id))) || 1}${EVENTS[id].sumo ? '' : ` · Größe ${best}`}` : 'Noch kein Rekord';
   }
 }
 
@@ -2243,7 +2379,7 @@ function buildEventCards() {
     add('icon', e.icon);
     add('title', e.name);
     add('text', e.text);
-    add('facts', `👥 ${e.worms} Spieler\n🗺️ ${e.map}\n👨‍🌾 ${e.farmer ? 'Mit Bauer' : 'Ohne Bauer'}\n🐐 ${e.goat ? 'Mit GOATED' : 'Ohne GOATED'}${e.shrink ? '\n⏱️ Schrumpft ab 1:00' : ''}`);
+    add('facts', `👥 ${e.worms} Spieler\n🗺️ ${e.map}\n👨‍🌾 ${e.farmer ? 'Mit Bauer' : 'Ohne Bauer'}\n🐐 ${e.goat ? 'Mit GOATED' : 'Ohne GOATED'}${e.shrink ? '\n⏱️ Schrumpft ab 1:00' : ''}${e.sumo ? '\n💨 Windstoß alle 2 s' : ''}`);
     add('record', '');
     card.addEventListener('click', () => {
       if (id !== mode) {

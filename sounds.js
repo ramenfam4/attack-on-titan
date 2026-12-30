@@ -244,6 +244,14 @@ const SOUNDS = {
     [330, 311, 262, 165].forEach((f, i) => tone({ f, to: f * (i === 3 ? 0.6 : 0.96), len: i === 3 ? 0.8 : 0.2, vol: 0.13, type: 'triangle', at: 0.12 + i * 0.16, wet: 0.35 }));
   },
 
+  // Sturz in die Schlucht: Pfeifen, das immer tiefer und leiser wird, dann ein dumpfer Aufschlag weit unten
+  fall() {
+    tone({ f: 1150, to: 170, len: 1.35, vol: 0.13, wobble: [7, 18], wet: 0.45 });
+    noise({ f: 1400, to: 250, len: 1.2, vol: 0.12, type: 'bandpass', attack: 0.2, wet: 0.3 });
+    punch(75, 0.4, 0.28, 1.45);
+    noise({ f: 320, to: 60, len: 0.6, vol: 0.2, at: 1.45, wet: 0.6 });
+  },
+
   /* ----- Treffer ----- */
   splat() {
     noise({ f: 2400 * vary(0.2), to: 260, len: 0.13, vol: 0.38 });
