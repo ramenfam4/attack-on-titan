@@ -14,6 +14,10 @@ html, body {
 .hidden { display: none !important; }
 
 /* ---------- HUD ---------- */
+/* Eigener Mauszeiger, solange die Maus im Spiel gefangen ist */
+#cursor { position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000a, inset 0 0 0 2px #000a; pointer-events: none; will-change: transform; }
+#cursor::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #000a; }
+
 #hud { position: fixed; inset: 0; pointer-events: none; }
 
 #stats { position: absolute; left: 16px; bottom: 16px; font-size: 16px; line-height: 1.5; text-shadow: 0 1px 3px #000; }

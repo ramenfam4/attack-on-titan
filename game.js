@@ -2298,7 +2298,8 @@ function startRound() {
   $('roundBanner').classList.toggle('long', lines.length > 2);     // sonst verdeckt der Text den Wurm
   showBanner('roundBanner', lines.join('\n'));
   updateBoard();
-  if (unfocused) setPause(true);
+  if (unfocused || lockLost) setPause(true);
+  lockLost = false;
 }
 
 function startGame() {
@@ -2315,6 +2316,7 @@ function startGame() {
   $('hud').classList.remove('hidden');
   document.activeElement.blur();
   startRound();
+  lockMouse();
 }
 
 // Speichert die höchste Runde und die größte Größe, meldet neue Rekorde
@@ -2340,6 +2342,7 @@ function showGameOver() {
 
 function openLobby() {
   state = 'menu';
+  freeMouse();
   $('hud').classList.add('hidden');
   $('pause').classList.add('hidden');
   $('menu').classList.remove('hidden');
@@ -2394,16 +2397,64 @@ function buildEventCards() {
 function setPause(on) {
   if (on && state === 'play') state = 'pause';
   else if (!on && state === 'pause') state = 'play';
+  if (state === 'pause') freeMouse();
+  else if (state === 'play') lockMouse();
   $('pause').classList.toggle('hidden', state !== 'pause');
   input.keys.clear();
   input.mouseBoost = input.btnBoost = false;
 }
 
 /* ================== Eingabe ================== */
-function aim(e) {
-  input.x = e.clientX - innerWidth / 2;
-  input.y = e.clientY - innerHeight / 2;
+/* Während einer Runde ist die Maus im Spiel gefangen (Pointer Lock). Der Browser versteckt dann den echten Zeiger
+   und meldet nur noch Bewegungen, deshalb führt das Spiel einen eigenen Zeiger mit. Esc oder P gibt die Maus frei. */
+const mouse = { x: innerWidth / 2, y: innerHeight / 2 };
+let lockLostAt = -9999, lockLost = false;
+const isLocked = () => document.pointerLockElement === canvas;
+
+// Klappt nur nach einem Klick oder Tastendruck. Direkt nach Esc lehnt der Browser kurz ab, deshalb gibt es einen zweiten Versuch.
+// Bis dahin geht es ohne Sperre weiter, auch jeder Klick ins Spiel versucht es erneut
+function lockMouse(again = true) {
+  if (TOUCH || !isRunning() || isLocked() || !canvas.requestPointerLock) return;
+  try {
+    const wait = canvas.requestPointerLock();
+    if (wait) wait.catch(() => { if (again) setTimeout(lockMouse, 1400, false); });
+  } catch { /* ohne Sperre weiter */ }
 }
+function freeMouse() {
+  if (isLocked()) document.exitPointerLock();
+}
+function showCursor() {
+  $('cursor').classList.toggle('hidden', !isLocked());
+  $('cursor').style.transform = `translate(${mouse.x}px, ${mouse.y}px)`;
+}
+document.addEventListener('pointerlockchange', () => {
+  if (isLocked()) {
+    lockLost = false;
+    if (!isRunning()) freeMouse();           // inzwischen pausiert oder in der Lobby
+  } else {
+    lockLostAt = performance.now();
+    lockLost = state === 'won';              // dann beginnt die nächste Runde mit einer Pause
+    setPause(true);                          // Esc gedrückt (wirkt nur, wenn gerade gespielt wird)
+  }
+  showCursor();
+});
+
+function aim(e) {
+  if (isLocked()) {
+    if (e.type === 'pointermove') {
+      mouse.x = clamp(mouse.x + e.movementX, 0, innerWidth);
+      mouse.y = clamp(mouse.y + e.movementY, 0, innerHeight);
+      showCursor();
+    }
+  } else {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+  }
+  input.x = mouse.x - innerWidth / 2;
+  input.y = mouse.y - innerHeight / 2;
+}
+// Auch über der Lobby merken, wo die Maus ist: dort erscheint nachher der Zeiger
+addEventListener('pointermove', e => { if (!isLocked()) { mouse.x = e.clientX; mouse.y = e.clientY; } });
 canvas.addEventListener('pointermove', aim);
 canvas.addEventListener('pointerdown', e => {
   aim(e);
@@ -2412,6 +2463,7 @@ canvas.addEventListener('pointerdown', e => {
 // Links = Fähigkeit, rechts = Boost
 canvas.addEventListener('mousedown', e => {
   aim(e);
+  lockMouse();
   if (e.button === 0) playerAbility();
   if (e.button === 2) input.mouseBoost = true;
 });
@@ -2452,7 +2504,9 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
-  if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) setPause(state === 'play');
+  // Esc hat gerade schon die Maus freigegeben und pausiert: nicht gleich wieder weiterspielen
+  const escaped = e.code === 'Escape' && performance.now() - lockLostAt < 300;
+  if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat && !escaped) setPause(state === 'play');
   if (state === 'play') {
     input.keys.add(e.code);
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
