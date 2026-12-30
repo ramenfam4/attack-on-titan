@@ -1,5 +1,5 @@
 'use strict';
-/* Alle Töne entstehen hier live aus Schwingungen und Rauschen, es werden keine Dateien geladen.
+/* Alle Töne entstehen hier live aus Schwingungen und Rauschen, nur das Schneiden des Supermauls ist eine Aufnahme (chop.js).
    Weg jedes Tons: tone()/noise() -> Mischpult (Lautstärke) -> Begrenzer -> Lautsprecher, "wet" geht zusätzlich in den Hall. */
 
 let audio = null, muted = false, mixer = null;
@@ -35,6 +35,7 @@ function useAudio(ctx) {
   hall.buffer = echo;
   hall.connect(out);
   mixer = { out, hall, hiss, plain };
+  loadChop(ctx);
 }
 
 function toggleMute() {
@@ -130,6 +131,36 @@ function hiss(from, to, len, vol, type = 'lowpass') {
   src.connect(filter).connect(gain).connect(mixer.plain);
   src.start(t, Math.random());
   src.stop(t + len);
+}
+
+/* ---------- Schneiden: läuft als Schleife, solange ein Supermaul offen ist ---------- */
+const CHOP_VOLUME = 0.5;
+let chopBuffer = null, chop = null;
+
+function loadChop(ctx) {
+  const bytes = Uint8Array.from(atob(CHOP_WAV), c => c.charCodeAt(0));
+  ctx.decodeAudioData(bytes.buffer, buffer => { chopBuffer = buffer; }, () => {});
+}
+
+// Jeden Frame aufrufen. near = 0 (aus) bis 1 (ganz nah)
+function chopLoop(near) {
+  if (!audio || !chopBuffer) return;
+  const now = audio.currentTime;
+  if (near > 0 && !chop) {
+    const src = audio.createBufferSource(), gain = audio.createGain();
+    src.buffer = chopBuffer;
+    src.loop = true;
+    gain.gain.value = near * CHOP_VOLUME;
+    src.connect(gain).connect(mixer.plain);
+    src.start();
+    chop = { src, gain };
+  } else if (near > 0) {
+    chop.gain.gain.setTargetAtTime(near * CHOP_VOLUME, now, 0.05);
+  } else if (chop) {
+    chop.gain.gain.setTargetAtTime(0, now, 0.015);
+    chop.src.stop(now + 0.1);
+    chop = null;
+  }
 }
 
 /* ---------- Serien: schnelles Fressen und schnelle Kills klingen immer höher ---------- */
