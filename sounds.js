@@ -1,5 +1,5 @@
 'use strict';
-/* Alle Töne entstehen hier live aus Schwingungen und Rauschen, nur das Schneiden des Supermauls ist eine Aufnahme (chop.js).
+/* Alle Töne entstehen hier live aus Schwingungen und Rauschen, nur das Knabbern des Supermauls ist eine Aufnahme (nibble.js).
    Weg jedes Tons: tone()/noise() -> Mischpult (Lautstärke) -> Begrenzer -> Lautsprecher, "wet" geht zusätzlich in den Hall. */
 
 let audio = null, muted = false, mixer = null;
@@ -35,7 +35,7 @@ function useAudio(ctx) {
   hall.buffer = echo;
   hall.connect(out);
   mixer = { out, hall, hiss, plain };
-  loadChop(ctx);
+  loadNibbles(ctx);
 }
 
 function toggleMute() {
@@ -133,34 +133,26 @@ function hiss(from, to, len, vol, type = 'lowpass') {
   src.stop(t + len);
 }
 
-/* ---------- Schneiden: läuft als Schleife, solange ein Supermaul offen ist ---------- */
-const CHOP_VOLUME = 0.5;
-let chopBuffer = null, chop = null;
+/* ---------- Knabbern: das Supermaul frisst wie ein Hamster ---------- */
+const NIBBLE_VOLUME = 0.5;
+let nibbles = null, nibbleLast = null, nibbleAt = 0;
 
-function loadChop(ctx) {
-  const bytes = Uint8Array.from(atob(CHOP_WAV), c => c.charCodeAt(0));
-  ctx.decodeAudioData(bytes.buffer, buffer => { chopBuffer = buffer; }, () => {});
+function loadNibbles(ctx) {
+  const bytes = Uint8Array.from(atob(NIBBLE_WAV), c => c.charCodeAt(0));
+  ctx.decodeAudioData(bytes.buffer, buffer => { nibbles = buffer; }, () => {});
 }
 
-// Jeden Frame aufrufen. near = 0 (aus) bis 1 (ganz nah)
-function chopLoop(near) {
-  if (!audio || !chopBuffer) return;
-  const now = audio.currentTime;
-  if (near > 0 && !chop) {
-    const src = audio.createBufferSource(), gain = audio.createGain();
-    src.buffer = chopBuffer;
-    src.loop = true;
-    gain.gain.value = near * CHOP_VOLUME;
-    src.connect(gain).connect(mixer.plain);
-    src.start();
-    chop = { src, gain };
-  } else if (near > 0) {
-    chop.gain.gain.setTargetAtTime(near * CHOP_VOLUME, now, 0.05);
-  } else if (chop) {
-    chop.gain.gain.setTargetAtTime(0, now, 0.015);
-    chop.src.stop(now + 0.1);
-    chop = null;
-  }
+// Ein einzelner Knabberer. near = 0 (aus) bis 1 (ganz nah). Der vorige wird ausgeblendet, damit nichts doppelt klingt
+function nibble(near) {
+  if (!audio || !nibbles || muted) return;
+  const now = audio.currentTime, len = nibbles.duration / NIBBLE_COUNT, src = audio.createBufferSource(), gain = audio.createGain();
+  if (nibbleLast) nibbleLast.gain.setTargetAtTime(0, now, 0.006);
+  src.buffer = nibbles;
+  gain.gain.value = near * NIBBLE_VOLUME;
+  src.connect(gain).connect(mixer.plain);
+  src.start(now, nibbleAt * len, len);
+  nibbleAt = (nibbleAt + 1) % NIBBLE_COUNT;
+  nibbleLast = gain;
 }
 
 /* ---------- Serien: schnelles Fressen und schnelle Kills klingen immer höher ---------- */

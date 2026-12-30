@@ -1246,6 +1246,23 @@ function eatFood(dt) {
   }
 }
 
+// Solange ein Supermaul offen ist, knabbert es im Bisstakt. Jeder echte Biss gibt den Takt neu vor.
+// Fremde Mäuler hört man in der Nähe, je weiter weg, desto leiser
+let nibbleWait = 0;
+function maulSound(dt) {
+  let near = 0, eater = null;
+  if (state === 'play') {
+    for (const s of snakes) {
+      const loud = !s.alive || s.maul <= 0 ? 0 : s === player ? 1 : 0.7 * (1 - Math.sqrt(dist2(s.head, player.head)) / 900);
+      if (loud > near) { near = loud; eater = s; }
+    }
+  }
+  nibbleWait = eater ? nibbleWait - dt : 0;
+  if (!eater || (nibbleWait > 0 && eater.lastBite !== time)) return;
+  nibbleWait = CFG.biteEvery;
+  nibble(near);
+}
+
 function update(dt) {
   time += dt;
   updateGoat(dt);
@@ -1278,6 +1295,7 @@ function update(dt) {
   collide();
   updateAbilities(dt);
   updateFarmer(dt);
+  maulSound(dt);
   snakes = snakes.filter(s => s.alive);
   eatFood(dt);
 
@@ -2314,17 +2332,6 @@ $('leave').addEventListener('click', leaveGame);
 /* ================== Hauptschleife ================== */
 const STEP = 1 / 60;
 let last = performance.now(), acc = 0, boardTimer = 0;
-// Das Schneiden dauert genau so lange wie das Supermaul. Fremde Mäuler hört man in der Nähe, je weiter weg, desto leiser
-function maulSound() {
-  let near = 0;
-  if (state === 'play') {
-    for (const s of snakes) {
-      if (s.alive && s.maul > 0) near = Math.max(near, s === player ? 1 : 0.7 * (1 - Math.sqrt(dist2(s.head, player.head)) / 900));
-    }
-  }
-  chopLoop(near);
-}
-
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -2342,7 +2349,6 @@ function frame(now) {
       updateBoard();
     }
   }
-  maulSound();
   draw();
   requestAnimationFrame(frame);
 }
