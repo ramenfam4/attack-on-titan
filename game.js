@@ -195,6 +195,7 @@ class Snake {
     this.maul = 0;               // restliche Sekunden Supermaul
     this.biteWait = 0;
     this.lastBite = -9;
+    this.maulTouch = -9;         // wann das Supermaul zuletzt einen Wurm berührt hat
     this.dig = 0;                // restliche Sekunden unter der Erde
     this.digGoal = null;         // dorthin gräbt ein Gegner
     this.tunnel = [];
@@ -456,6 +457,7 @@ function bite(s) {
       if (d < best) { best = d; at = i; }
     });
     if (at < 0) continue;
+    s.maulTouch = time;                           // für das Knabbern
     if (o.iron > 0) {
       hitSnake(o, p => p === o.segs[at], s);      // Eisen hält auch das Supermaul ab
       continue;
@@ -1246,18 +1248,18 @@ function eatFood(dt) {
   }
 }
 
-// Solange ein Supermaul offen ist, knabbert es im Bisstakt. Jeder echte Biss gibt den Takt neu vor.
+// Berührt ein offenes Supermaul einen anderen Wurm, knabbert es im Bisstakt. Jeder echte Biss gibt den Takt neu vor.
 // Fremde Mäuler hört man in der Nähe, je weiter weg, desto leiser
 let nibbleWait = 0;
 function maulSound(dt) {
   let near = 0, eater = null;
   if (state === 'play') {
     for (const s of snakes) {
-      const loud = !s.alive || s.maul <= 0 ? 0 : s === player ? 1 : 0.7 * (1 - Math.sqrt(dist2(s.head, player.head)) / 900);
+      const loud = !s.alive || s.maul <= 0 || s.maulTouch !== time ? 0 : s === player ? 1 : 0.7 * (1 - Math.sqrt(dist2(s.head, player.head)) / 900);
       if (loud > near) { near = loud; eater = s; }
     }
   }
-  nibbleWait = eater ? nibbleWait - dt : 0;
+  nibbleWait -= dt;
   if (!eater || (nibbleWait > 0 && eater.lastBite !== time)) return;
   nibbleWait = CFG.biteEvery;
   nibble(near);
