@@ -25,12 +25,13 @@ const EVENTS = {
     enemyGrowth: 0.2,
   },
   sumo: {
-    name: 'Sumo', icon: '🥋', text: 'Alle sind blau und gleich groß. Puste die anderen mit deinem Windstoß in die Schlucht!',
+    name: 'Sumo', icon: '🥋', text: 'Alle sind blau. Puste die anderen mit deinem Windstoß in die Schlucht! Jeder Sieg macht dich 20 größer.',
     worms: 16, worldRadius: 1300, food: 0, farmer: false, goat: false, map: 'Mittlere Map',
     sumo: true,           // Pokéball-Arena über einer Schlucht: Nur wer hinausgeweht wird, fällt hinunter
     element: 'wind',      // alle haben diese Fähigkeit
     cooldown: 2,          // Sekunden Nachladezeit, für dich und die Gegner
-    size: 20,             // alle beginnen jede Runde gleich groß, Boosten kostet nichts
+    size: 20,             // so groß beginnen alle, Boosten kostet nichts
+    winSize: 20,          // pro Sieg startet man selbst um so viel größer, die Gegner nicht
     enemyGrowth: 0.1,     // Gegner werden hier nur klüger, nicht größer
   },
 };
@@ -1424,7 +1425,7 @@ function update(dt) {
     player.shield = 4;
     saveRecords();
     sfx.win();
-    showBanner('roundBanner', `🏆 Runde ${round} gewonnen!${EVENTS[mode].keepOnWin ? `\n${player.abilities.map(e => ELEMENTS[e].icon).join(' ')} und Größe ${Math.floor(player.mass)} bleiben` : ''}`);
+    showBanner('roundBanner', `🏆 Runde ${round} gewonnen!${EVENTS[mode].keepOnWin ? `\n${player.abilities.map(e => ELEMENTS[e].icon).join(' ')} und Größe ${Math.floor(player.mass)} bleiben` : EVENTS[mode].winSize ? `\n+${EVENTS[mode].winSize} Größe!` : ''}`);
   }
 
   for (const s of snakes) {
@@ -2150,7 +2151,7 @@ function updateHud() {
 }
 
 function updateBoard() {
-  const { sumo } = EVENTS[mode];       // dort sind alle gleich groß, also zählen die Kills
+  const { sumo } = EVENTS[mode];       // dort wächst man nur durch Siege, also zählen die Kills
   const sorted = [...snakes].sort((a, b) => sumo ? b.kills - a.kills : b.mass - a.mass);
   const rows = sorted.slice(0, 10).map((s, i) => [i + 1, s]);
   const rank = sorted.indexOf(player);
@@ -2255,12 +2256,12 @@ function buildWorld() {
   FX.clear();
   let pos = randomPoint(CFG.worldRadius * 0.7);
   while (farmer && dist2(pos, farmer) < 900 ** 2) pos = randomPoint(CFG.worldRadius * 0.7);
-  const { sumo, element, size } = EVENTS[mode];
+  const { sumo, element, size, winSize = 0 } = EVENTS[mode];
   if (sumo) {
     ringTurn = rand(0, TAU);
     pos = ringPlace(0);
   }
-  player = new Snake(playerName, keep ? keep.element : element || pick(Object.keys(ELEMENTS)), pos, keep ? keep.mass * bigger : size || CFG.startMass, pos.angle);
+  player = new Snake(playerName, keep ? keep.element : element || pick(Object.keys(ELEMENTS)), pos, keep ? keep.mass * bigger : size ? size + (round - 1) * winSize : CFG.startMass, pos.angle);
   if (winner) player.kills = winner.kills;
   if (keep) {
     player.abilities = keep.abilities;
@@ -2293,7 +2294,7 @@ function startRound() {
   const { winGrowth } = EVENTS[mode], lines = [`Runde ${round} · ${el.icon} ${el.name}`];
   if (round > 1 && winGrowth) lines.push(`Du bist ${Math.round(winGrowth * 100)} % größer!`);
   if (reward) lines.push(`Neu: ${reward.icon} ${reward.name} (${TOUCH ? 'antippen' : 'Mausrad'})`);
-  if (EVENTS[mode].sumo) lines.push(round > 1 ? 'Die Gegner werden klüger!' : 'Puste alle in die Schlucht!');
+  if (EVENTS[mode].sumo) lines.push(round > 1 ? `Du bist jetzt ${player.mass} groß!` : 'Puste alle in die Schlucht!');
   else if (enemyBonus()) lines.push(`Gegner +${Math.round(enemyBonus() * 100)} % größer`);
   $('roundBanner').classList.toggle('long', lines.length > 2);     // sonst verdeckt der Text den Wurm
   showBanner('roundBanner', lines.join('\n'));
@@ -2333,7 +2334,7 @@ function saveRecords() {
 
 function showGameOver() {
   const isNew = saveRecords();
-  $('result').textContent = `${deathText}\n${EVENTS[mode].icon} ${EVENTS[mode].name} · Runde ${round} · Platz ${place} von ${CFG.worms}\n${EVENTS[mode].sumo ? '' : `Größe: ${Math.floor(player.mass)} · Gegessen: ${Math.floor(player.eaten)} · `}Kills: ${player.kills}` +
+  $('result').textContent = `${deathText}\n${EVENTS[mode].icon} ${EVENTS[mode].name} · Runde ${round} · Platz ${place} von ${CFG.worms}\nGröße: ${Math.floor(player.mass)} · ${EVENTS[mode].sumo ? '' : `Gegessen: ${Math.floor(player.eaten)} · `}Kills: ${player.kills}` +
     (isNew ? '\n🏆 Neuer Rekord!' : '');
   $('result').classList.remove('hidden');
   $('play').textContent = 'Nochmal spielen';
@@ -2363,7 +2364,7 @@ function showRecords() {
   for (const card of $('events').children) {
     const id = card.dataset.event, best = Number(store.get(recordKey('best', id))) || 0;
     card.querySelector('.record').textContent = best
-      ? `🏆 Runde ${Number(store.get(recordKey('round', id))) || 1}${EVENTS[id].sumo ? '' : ` · Größe ${best}`}` : 'Noch kein Rekord';
+      ? `🏆 Runde ${Number(store.get(recordKey('round', id))) || 1} · Größe ${best}` : 'Noch kein Rekord';
   }
 }
 
